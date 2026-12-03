@@ -23,23 +23,32 @@ export default function NexusStockImport({ companyId }) {
   const [history, setHistory] = useState([]);
   const [currentReport,setCurrentReport]=useState(null);
   const [publishing,setPublishing]=useState(false);
+  const [groups,setGroups]=useState([]);
+  const [groupName,setGroupName]=useState('Posto');
+  const [defaultCategory,setDefaultCategory]=useState('');
+  const refreshGroups=async()=>{
+    const {data,error:e}=await supabase.from('nexus_stock_report_groups').select('id,name,report_name,updated_at').eq('company_id',companyId).order('name');
+    if(e)setError(e.message);else setGroups(data||[]);
+  };
+  useEffect(()=>{if(companyId)void refreshGroups();},[companyId]);
   const refreshCurrent=async()=>{
     if(!companyId)return;
     const {data,error:e}=await supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle();
     if(e)setError('Relatório atual: '+e.message);else setCurrentReport(data);
   };
   useEffect(()=>{void refreshCurrent();},[companyId]);
-  const publishReport=async(clear=false)=>{
-    if(publishing||!companyId||(!clear&&!report))return;
-    const name=clear?'Sem relatório':(reportName||'Relatório XPERT');
-    if(!window.confirm(clear?'Remover a lista ativa de produtos? Os registros históricos de validade e as contagens serão preservados.':'Substituir a lista ativa de produtos da empresa por '+report.items.length+' produtos do relatório '+name+'?'))return;
+  const publishReport=async()=>{
+    if(publishing||!companyId||!report)return;
+    const name=(groupName||'').trim();
+    if(name.length<2||name.length>80){setError('Informe um setor com 2 a 80 caracteres.');return;}
+    if(!window.confirm('Publicar '+report.items.length+' produtos no setor '+name+'? Apenas o relatório deste setor será atualizado.'))return;
     setPublishing(true);setError('');setRemoteMessage('');
     try{
-      const products=clear?[]:report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity)}));
-      const {data,error:e}=await supabase.rpc('nexus_replace_stock_report',{p_company:companyId,p_report_name:name,p_products:products});
+      const products=report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity),category:defaultCategory.trim()}));
+      const {data,error:e}=await supabase.rpc('nexus_publish_stock_group',{p_company:companyId,p_group_name:name,p_report_name:reportName||'Relatório XPERT',p_products:products});
       if(e)throw e;
-      await refreshCurrent();
-      setRemoteMessage(clear?'Lista ativa removida. Histórico preservado.':data+' produtos publicados para Validades e demais módulos de estoque.');
+      await refreshGroups();
+      setRemoteMessage(data+' produtos publicados no setor '+name+'. Outros setores foram preservados.');
     }catch(e){setError('Publicação do relatório: '+e.message)}finally{setPublishing(false)}
   };
   const fetchHistory = async () => {
@@ -220,10 +229,18 @@ export default function NexusStockImport({ companyId }) {
     <h2 style={{fontSize:24,fontWeight:700}}>Controle de Estoque — Importação XPERT</h2>
     <p>Importe o relatório XPERT, conte os produtos e salve a conferência no Supabase. O saldo oficial de estoque não é alterado.</p>
     <div className="panel" style={{marginTop:16,padding:16}}>
-      <h3 style={{fontWeight:700}}>Relatório ativo da empresa</h3>
-      {currentReport&&currentReport.product_count>0?<p>{currentReport.report_name} — <strong>{currentReport.product_count} produtos</strong> · Atualizado em {new Date(currentReport.updated_at).toLocaleString('pt-BR')}</p>:<p>Nenhum relatório de produtos ativo. Importe um CSV XPERT e publique a lista para disponibilizar os produtos na aba Validades.</p>}
-      <p style={{fontSize:12,opacity:.8}}>A lista permanece no Supabase até você substituí-la ou removê-la. Salvar uma contagem não substitui a lista de produtos.</p>
-      <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:10}}>
+      <h3 style={{fontWeight:700}}>Relatórios por setor</h3>
+      <p style={{fontSize:12,opacity:.8}}>Você pode manter Posto e Conveniência ao mesmo tempo. Um novo arquivo substitui apenas os produtos do setor escolhido. Os demais permanecem salvos.</p>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:12}}>
+        <label>Setor do relatório<input className="field" list="nexus-report-groups" value={groupName} onChange={e=>setGroupName(e.target.value)} maxLength={80} placeholder="Ex.: Posto ou Conveniência" /></label>
+        <datalist id="nexus-report-groups">{groups.map(g=><option key={g.id} value={g.name}/>)}</datalist>
+        <label>Categoria dos produtos (opcional)<input className="field" value={defaultCategory} onChange={e=>setDefaultCategory(e.target.value)} maxLength={100} placeholder="Ex.: Lubrificantes, Aditivos" /></label>
+      </div>
+      <p style={{fontSize:12,opacity:.8,marginTop:8}}>Use uma categoria quando o arquivo contiver produtos da mesma categoria. Caso contrário, deixe em branco e classifique os produtos depois.</p>
+      <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
+      <div style={{marginTop:12}}>{groups.length?groups.map(g=><p key={g.id}>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p>):<p>Nenhum setor cadastrado.</p>}</div>
+    </div>
+    <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:10}}>
         <button className="primary" disabled={!report||publishing} onClick={()=>publishReport(false)}>{publishing?'Atualizando...':'Usar relatório como estoque ativo'}</button>
         {currentReport?.product_count>0&&<button className="secondary" disabled={publishing} onClick={()=>publishReport(true)}>Remover relatório ativo</button>}
       </div>
