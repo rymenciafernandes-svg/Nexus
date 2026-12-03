@@ -240,11 +240,6 @@ export default function NexusStockImport({ companyId }) {
       <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
       <div style={{marginTop:12}}>{groups.length?groups.map(g=><p key={g.id}>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p>):<p>Nenhum setor cadastrado.</p>}</div>
     </div>
-    <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:10}}>
-        <button className="primary" disabled={!report||publishing} onClick={()=>publishReport(false)}>{publishing?'Atualizando...':'Usar relatório como estoque ativo'}</button>
-        {currentReport?.product_count>0&&<button className="secondary" disabled={publishing} onClick={()=>publishReport(true)}>Remover relatório ativo</button>}
-      </div>
-    </div>
     <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
       <label style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
       <button onClick={saveRemote} disabled={!report||saving||loadingRemote||remoteSession?.status==='closed'} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
