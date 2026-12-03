@@ -1,0 +1,41 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const home=read('src/pages/index.js');
+const clients=read('src/components/stock/NexusStockClients.jsx');
+const notifications=read('src/components/NexusNotifications.jsx');
+const overview=read('src/components/stock/NexusStockOverview.jsx');
+const poster=read('src/components/stock/NexusPoster.jsx');
+const settings=read('src/components/NexusSettings.jsx');
+test('Rotas de estoque e sistema presentes no menu',()=>{
+ for(const route of ['stock-overview','stock','uniforms','expiry','stockreports','poster','stock-clients','stock-due','notifications','settings'])assert.match(home,new RegExp("'"+route+"'"),route);
+});
+test('Cada tela nova tem componente e roteamento',()=>{
+ for(const component of ['NexusStockOverview','NexusPoster','NexusStockClients','NexusNotifications','NexusSettings'])assert.match(home,new RegExp('<'+component+'\\b'));
+});
+test('Módulos novos consultam empresa selecionada',()=>{
+ for(const [name,source] of [['clients',clients],['notifications',notifications],['overview',overview],['poster',poster]])assert.match(source,/\.eq\('company_id',companyId\)/,name);
+});
+test('Clientes e vencimentos gravam company_id',()=>{
+ assert.match(clients,/company_id:companyId,name:/);
+ assert.match(clients,/company_id:companyId,client_id:/);
+ assert.match(clients,/\.eq\('id',item\.id\)\.eq\('company_id',companyId\)/);
+});
+test('Notificações não fazem envio externo',()=>{
+ assert.doesNotMatch(notifications,/fetch\(|sendEmail\(|sendMail\(/);
+});
+test('Cartaz não atualiza preços no banco',()=>{
+ assert.doesNotMatch(poster,/\.update\(|\.insert\(|\.upsert\(|\.rpc\(/);
+ assert.match(poster,/window\.print\(\)/);
+});
+test('Preferências de aparência são locais',()=>{
+ assert.match(settings,/localStorage\.setItem/);
+ assert.doesNotMatch(settings,/supabase\.from\(|supabase\.rpc\(/);
+});
+test('Menu mantém Comercial independente do Estoque',()=>{
+ assert.match(home,/label:'ESTOQUE'/);
+ assert.match(home,/label:'COMERCIAL'/);
+ assert.match(home,/NexusCommercial/);
+});
