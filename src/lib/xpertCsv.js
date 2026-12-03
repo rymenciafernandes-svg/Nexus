@@ -20,6 +20,9 @@ const locate = (row) => {
     if (x === 'códbarra' || x === 'codbarra') cols.barcode = i;
     if (x === 'produto') cols.name = i;
     if (['categoria','grupo','grupodeproduto','grupodeprodutos','subgrupo','departamento','seção','secao'].includes(x)) cols.category = i;
+    const normalized = x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[_-]/g,'');
+    if (['custo','custounitario','precocusto','precocompra','valorcusto','vlcusto','vlrcusto'].includes(normalized)) cols.cost = i;
+    if (['preco','precovenda','precodevenda','valorvenda','vlvenda','vlrvenda','vendavarejo'].includes(normalized)) cols.price = i;
     if (x === 'quantidade') cols.quantity = i;
     if (x === 'contagem') cols.counted = i;
     if (x === 'diferença' || x === 'diferenca') cols.difference = i;
@@ -47,7 +50,10 @@ export function parseXpertCsv(text) {
     if (!/^[\w./-]{1,60}$/.test(code)) return;
     const quantity = numeric(field(row, columns, 'quantity'));
     if (quantity === null || quantity < 0) { errors.push(`Linha ${i + 1}: quantidade inválida para ${code}`); return; }
-    const item = { code, name, alternative_code: field(row, columns, 'alternative_code'), barcode: field(row, columns, 'barcode'), quantity, category:(columns.category!==undefined?field(row,columns,'category'):currentCategory).slice(0,100), counted: numeric(field(row, columns, 'counted')), difference: numeric(field(row, columns, 'difference')) };
+    const costRaw=field(row,columns,'cost'),priceRaw=field(row,columns,'price');
+    const cost=numeric(costRaw),price=numeric(priceRaw);
+    if ((costRaw&&(cost===null||cost<0))||(priceRaw&&(price===null||price<0))){errors.push(`Linha ${i+1}: custo ou preço inválido para ${code} (produto não importado)`);return;}
+    const item = { code, name, cost, price, alternative_code: field(row, columns, 'alternative_code'), barcode: field(row, columns, 'barcode'), quantity, category:(columns.category!==undefined?field(row,columns,'category'):currentCategory).slice(0,100), counted: numeric(field(row, columns, 'counted')), difference: numeric(field(row, columns, 'difference')) };
     if (byCode.has(code)) { errors.push(`Linha ${i + 1}: código duplicado ${code} (não importado novamente)`); return; }
     byCode.set(code, item);
   });
