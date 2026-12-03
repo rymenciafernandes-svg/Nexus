@@ -5,22 +5,33 @@ const initial={item:'',code:'',name:'',category:'',batch:'',date:'',quantity:'1'
 const daysUntil=date=>{const today=new Date();const a=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());const [y,m,d]=date.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-a)/86400000)};
 const csv=(rows,name)=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 export default function NexusExpirations({companyId}){
- const [items,setItems]=useState([]),[entries,setEntries]=useState([]),[currentReport,setCurrentReport]=useState(null),[productSearch,setProductSearch]=useState(''),[form,setForm]=useState(initial),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [items,setItems]=useState([]),[groups,setGroups]=useState([]),[sector,setSector]=useState('all'),[category,setCategory]=useState('all'),[entries,setEntries]=useState([]),[currentReport,setCurrentReport]=useState(null),[productSearch,setProductSearch]=useState(''),[form,setForm]=useState(initial),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const loadProducts=async()=>{
+  const all=[];
+  for(let start=0;;start+=500){
+    const {data,error:e}=await supabase.from('nexus_stock_items').select('id,code,name,category,active,report_group_id').eq('company_id',companyId).order('name').range(start,start+499);
+    if(e)throw e;
+    all.push(...(data||[]));
+    if((data||[]).length<500)break;
+  }
+  return all;
+ };
  const refresh=async()=>{
-  const [a,b,c]=await Promise.all([
-   supabase.from('nexus_stock_items').select('id,code,name,category,active').eq('company_id',companyId).eq('active',true).order('name').limit(1000),
+  const [a,b,c,g]=await Promise.all([
+   loadProducts(),
    supabase.from('nexus_stock_expirations').select('id,item_id,batch_code,expiration_date,quantity,notes,created_at').eq('company_id',companyId).order('expiration_date').limit(1000),
-   supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle()
+   supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle(),
+   supabase.from('nexus_stock_report_groups').select('id,name,report_name').eq('company_id',companyId).order('name')
   ]);
-  if(a.error||b.error||c.error)throw new Error(a.error?.message||b.error?.message||c.error?.message);
-  setItems(a.data||[]);setEntries(b.data||[]);setCurrentReport(c.data);
+  if(b.error||c.error||g.error)throw new Error(b.error?.message||c.error?.message||g.error?.message);
+  setItems(a);setEntries(b.data||[]);setCurrentReport(c.data);setGroups(g.data||[]);
  };
  useEffect(()=>{let active=true;setItems([]);setEntries([]);setError('');if(!companyId)return;
   Promise.all([
    supabase.from('nexus_stock_items').select('id,code,name,category,active').eq('company_id',companyId).eq('active',true).order('name').limit(1000),
    supabase.from('nexus_stock_expirations').select('id,item_id,batch_code,expiration_date,quantity,notes,created_at').eq('company_id',companyId).order('expiration_date').limit(1000),
    supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle()
-  ]).then(([a,b,c])=>{if(!active)return;if(a.error||b.error||c.error)setError(a.error?.message||b.error?.message||c.error?.message);else{setItems(a.data||[]);setEntries(b.data||[]);setCurrentReport(c.data)}});
+  ]).then(([a,b,c,g])=>{if(!active)return;if(b.error||c.error||g.error)setError(b.error?.message||c.error?.message||g.error?.message);else{setItems(a);setEntries(b.data||[]);setCurrentReport(c.data);setGroups(g.data||[])}}).catch(e=>{if(active)setError(e.message)});
   return()=>{active=false};
  },[companyId]);
  const submit=async e=>{e.preventDefault();if(busy)return;setBusy(true);setError('');setMessage('');
@@ -29,6 +40,8 @@ export default function NexusExpirations({companyId}){
    if(e)throw e;await refresh();setForm(initial);setMessage('Validade registrada com sucesso.');
   }catch(e){setError(e.message||'Não foi possível salvar.');}finally{setBusy(false)}
  };
+ const available=items.filter(x=>x.active&&(sector==='all'||x.report_group_id===sector)&&(category==='all'||(x.category||'Sem categoria')===category));
+ const categories=[...new Set(items.filter(x=>x.active&&(sector==='all'||x.report_group_id===sector)).map(x=>x.category||'Sem categoria'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const rows=entries.map(x=>({...x,product:items.find(i=>i.id===x.item_id),days:daysUntil(x.expiration_date)}));
  const filtered=rows.filter(x=>(filter==='all'||(filter==='expired'&&x.days<0)||(filter==='soon'&&x.days>=0&&x.days<=30)||(filter==='future'&&x.days>30))&&[x.product?.name,x.product?.code,x.batch_code].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase())));
  const expired=rows.filter(x=>x.days<0).length,soon=rows.filter(x=>x.days>=0&&x.days<=30).length;
@@ -37,15 +50,19 @@ export default function NexusExpirations({companyId}){
   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Lotes registrados',rows.length],['Vencidos',expired],['Vencem em 30 dias',soon],['Fora do alerta',rows.length-expired-soon]].map(([label,n])=><div className="panel" key={label}><p className="small">{label}</p><p className="text-2xl font-bold mt-2">{n}</p></div>)}</div>
   {error&&<p role="alert" className="text-red-300">{error}</p>}{message&&<p role="status" className="text-emerald-300">{message}</p>}
   <div className="panel"><h3 className="font-semibold mb-3">Registrar vencimento</h3>
-  <p className="small mb-3">{currentReport?.product_count>0?'Relatório ativo: '+currentReport.report_name+' · '+currentReport.product_count+' produtos. Escolha abaixo o produto importado.':'Ainda não há relatório XPERT ativo. Vá em Importação e Contagem, importe o arquivo e clique em Usar relatório como estoque ativo.'}</p>
-  {currentReport?.product_count>0&&<label className="block text-sm mb-3">Buscar produto do relatório<input className="field mt-1" placeholder="Digite nome ou código" value={productSearch} onChange={e=>setProductSearch(e.target.value)}/></label>}<form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-   <label className="text-sm md:col-span-2">Produto existente<select className="field mt-1" value={form.item} onChange={e=>setForm(x=>({...x,item:e.target.value}))}><option value="">Selecione um produto do relatório</option>{items.filter(x=>!productSearch||x.id===form.item||(x.code+" "+x.name).toLowerCase().includes(productSearch.toLowerCase())).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name}</option>)}</select></label>
-   {!form.item&&!currentReport?.product_count&&<><label className="text-sm">Código do produto<input required className="field mt-1" maxLength={60} value={form.code} onChange={e=>setForm(x=>({...x,code:e.target.value}))}/></label><label className="text-sm">Nome do produto<input required className="field mt-1" maxLength={255} value={form.name} onChange={e=>setForm(x=>({...x,name:e.target.value}))}/></label><label className="text-sm md:col-span-2">Categoria<input className="field mt-1" maxLength={100} value={form.category} onChange={e=>setForm(x=>({...x,category:e.target.value}))}/></label></>}
+  <p className="small mb-3">{items.some(x=>x.active)?'Selecione o setor e a categoria para localizar os produtos dos relatórios importados.':'Nenhum produto ativo. Importe um relatório na aba Importação e Contagem.'}</p>
+  <div className="grid md:grid-cols-2 gap-3 mb-3">
+    <label className="text-sm">Setor<select className="field mt-1" value={sector} onChange={e=>{setSector(e.target.value);setCategory('all');setForm(x=>({...x,item:''}))}}><option value="all">Todos os setores</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+    <label className="text-sm">Categoria<select className="field mt-1" value={category} onChange={e=>{setCategory(e.target.value);setForm(x=>({...x,item:''}))}}><option value="all">Todas as categorias</option>{categories.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+  </div>
+  {items.some(x=>x.active)&&<label className="block text-sm mb-3">Buscar produto do relatório<input className="field mt-1" placeholder="Digite nome ou código" value={productSearch} onChange={e=>setProductSearch(e.target.value)}/></label>}<form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+   <label className="text-sm md:col-span-2">Produto existente<select className="field mt-1" value={form.item} onChange={e=>setForm(x=>({...x,item:e.target.value}))}><option value="">Selecione um produto do relatório</option>{available.filter(x=>!productSearch||x.id===form.item||(x.code+" "+x.name).toLowerCase().includes(productSearch.toLowerCase())).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name}</option>)}</select></label>
+   {!form.item&&!items.some(x=>x.active)&&<><label className="text-sm">Código do produto<input required className="field mt-1" maxLength={60} value={form.code} onChange={e=>setForm(x=>({...x,code:e.target.value}))}/></label><label className="text-sm">Nome do produto<input required className="field mt-1" maxLength={255} value={form.name} onChange={e=>setForm(x=>({...x,name:e.target.value}))}/></label><label className="text-sm md:col-span-2">Categoria<input className="field mt-1" maxLength={100} value={form.category} onChange={e=>setForm(x=>({...x,category:e.target.value}))}/></label></>}
    <label className="text-sm">Data de vencimento<input required type="date" className="field mt-1" value={form.date} onChange={e=>setForm(x=>({...x,date:e.target.value}))}/></label>
    <label className="text-sm">Quantidade<input required type="number" min="0.001" step="0.001" className="field mt-1" value={form.quantity} onChange={e=>setForm(x=>({...x,quantity:e.target.value}))}/></label>
    <label className="text-sm">Lote<input className="field mt-1" maxLength={100} value={form.batch} onChange={e=>setForm(x=>({...x,batch:e.target.value}))}/></label>
    <label className="text-sm">Observações<input className="field mt-1" maxLength={500} value={form.notes} onChange={e=>setForm(x=>({...x,notes:e.target.value}))}/></label>
-   <div className="md:col-span-2"><button className="primary" disabled={busy||(!form.item&&!!currentReport?.product_count)}>{busy?'Salvando...':'Registrar validade'}</button></div>
+   <div className="md:col-span-2"><button className="primary" disabled={busy||(!form.item&&items.some(x=>x.active))}>{busy?'Salvando...':'Registrar validade'}</button></div>
   </form></div>
   <div className="panel"><div className="flex flex-wrap justify-between gap-3 mb-4"><h3 className="font-semibold">Lotes e vencimentos</h3><button className="secondary" onClick={()=>csv([['Código','Produto','Lote','Vencimento','Quantidade','Dias até vencer','Observações'],...filtered.map(x=>[x.product?.code,x.product?.name,x.batch_code,x.expiration_date,x.quantity,x.days,x.notes])],'nexus-validades.csv')}>Exportar CSV</button></div>
    <div className="flex gap-3 flex-wrap mb-4"><input className="field flex-1 min-w-48" placeholder="Buscar produto, código ou lote" value={search} onChange={e=>setSearch(e.target.value)}/><select className="field" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todos</option><option value="expired">Vencidos</option><option value="soon">Até 30 dias</option><option value="future">Mais de 30 dias</option></select></div>
