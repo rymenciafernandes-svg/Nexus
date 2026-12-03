@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { readXpertFile } from '../../lib/xpertCsv';
+import { supabase } from '../../lib/supabase';
 
-/** Importação e contagem em memória. Não altera estoque nem envia arquivos ao servidor. */
+/** Conferência XPERT: importação local, salvamento explícito e recuperação no Supabase. Não altera saldos. */
 export default function NexusStockImport({ companyId }) {
   const [report, setReport] = useState(null);
   const [query, setQuery] = useState('');
@@ -13,6 +14,94 @@ export default function NexusStockImport({ companyId }) {
   const cameraBusyRef = useRef(false);
   const [scanValue, setScanValue] = useState('');
   const [draftNotice, setDraftNotice] = useState('');
+  const [reportName, setReportName] = useState('');
+  const [fingerprint, setFingerprint] = useState('');
+  const [remoteSession, setRemoteSession] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [remoteMessage, setRemoteMessage] = useState('');
+  const [loadingRemote, setLoadingRemote] = useState(false);
+  const [history, setHistory] = useState([]);
+  const fetchHistory = async () => {
+    if (!companyId || !supabase) return;
+    const {data,error:err}=await supabase.from('nexus_count_sessions').select('id,report_name,status,created_at').eq('company_id',companyId).order('created_at',{ascending:false}).limit(20);
+    if(err) {setError('Histórico: '+err.message);return;}
+    setHistory(data||[]);
+  };
+  useEffect(()=>{void fetchHistory();},[companyId]);
+  const openSession = async (id) => {
+    if (!supabase || !companyId) return;
+    setLoadingRemote(true);setError('');setRemoteMessage('');
+    try {
+      const {data:session,error:e1}=await supabase.from('nexus_count_sessions').select('id,company_id,report_name,report_fingerprint,status').eq('id',id).eq('company_id',companyId).single();
+      if(e1)throw e1;
+      const rows=[];
+      for(let from=0;;from+=500){
+        const {data,error:e2}=await supabase.from('nexus_count_lines').select('code,name,barcode,expected_quantity,counted_quantity').eq('company_id',companyId).eq('session_id',id).order('code').range(from,from+499);
+        if(e2)throw e2;
+        rows.push(...(data||[]));
+        if(!data||data.length<500)break;
+      }
+      if(!rows.length)throw new Error('Esta conferência ainda não possui produtos salvos.');
+      setReport({items:rows.map(x=>({code:x.code,name:x.name,barcode:x.barcode||'',alternative_code:'',quantity:Number(x.expected_quantity)})),headers:1,errors:[]});
+      setCounted(Object.fromEntries(rows.filter(x=>x.counted_quantity!==null).map(x=>[x.code,String(x.counted_quantity)])));
+      setReportName(session.report_name);
+      setFingerprint(session.report_fingerprint);
+      setRemoteSession(session);
+      setRemoteMessage('Conferência recuperada do Supabase.');
+    }catch(e){setError(e.message||'Falha ao abrir conferência.');}
+    finally{setLoadingRemote(false);}
+  };
+  const saveRemote = async () => {
+    if(!report||!companyId||!supabase||saving)return;
+    if(remoteSession?.status==='closed'){setError('Conferência encerrada: não pode ser editada.');return;}
+    if(!fingerprint){setError('Aguarde a identificação do relatório antes de salvar.');return;}
+    setSaving(true);setError('');setRemoteMessage('');
+    try {
+      const {data:{user},error:authError}=await supabase.auth.getUser();
+      if(authError||!user)throw new Error('Sessão expirada. Entre novamente.');
+      let session=remoteSession;
+      if(!session){
+        const {data:existing,error:lookupError}=await supabase.from('nexus_count_sessions').select('id,company_id,report_name,report_fingerprint,status').eq('company_id',companyId).eq('created_by',user.id).eq('report_fingerprint',fingerprint).maybeSingle();
+        if(lookupError)throw lookupError;
+        if(existing)session=existing;
+        else {
+          const {data:created,error:createError}=await supabase.from('nexus_count_sessions').insert({company_id:companyId,created_by:user.id,report_name:reportName||'Relatório XPERT',report_fingerprint:fingerprint}).select('id,company_id,report_name,report_fingerprint,status').single();
+          if(createError)throw createError;
+          session=created;
+        }
+      }
+      if(session.status==='closed')throw new Error('Já existe uma conferência encerrada para este relatório. Ela não pode ser sobrescrita.');
+      const {count:existingCount,error:countError}=await supabase.from('nexus_count_lines').select('id',{count:'exact',head:true}).eq('session_id',session.id).eq('company_id',companyId);
+      if(countError)throw countError;
+      if(!existingCount){
+        for(let i=0;i<report.items.length;i+=100){
+          const batch=report.items.slice(i,i+100).map(x=>({company_id:companyId,session_id:session.id,code:x.code,name:x.name.slice(0,255),barcode:x.barcode||null,expected_quantity:x.quantity,counted_quantity:null}));
+          const {error:insertError}=await supabase.from('nexus_count_lines').insert(batch);
+          if(insertError)throw insertError;
+        }
+      }else if(existingCount!==report.items.length){
+        throw new Error('A conferência no banco está incompleta. Nenhuma quantidade foi sobrescrita. Confira antes de continuar.');
+      }
+      const changes=report.items.filter(x=>counted[x.code]!==undefined&&counted[x.code]!=='');
+      for(let i=0;i<changes.length;i+=10){
+        const results=await Promise.all(changes.slice(i,i+10).map(x=>supabase.from('nexus_count_lines').update({counted_quantity:Number(counted[x.code])}).eq('company_id',companyId).eq('session_id',session.id).eq('code',x.code).select('id')));
+        const failed=results.find(x=>x.error||!x.data?.length);
+        if(failed)throw new Error(failed.error?.message||'Uma contagem não pôde ser atualizada.');
+      }
+      setRemoteSession(session);
+      setRemoteMessage('Conferência salva no Supabase: '+changes.length+' produtos contados.');
+      await fetchHistory();
+    }catch(e){setError('Salvamento: '+(e.message||'Erro desconhecido')+'. Seu rascunho local continua disponível.');}
+    finally{setSaving(false);}
+  };
+  const closeRemote = async () => {
+    if(!remoteSession||remoteSession.status==='closed'||saving||!window.confirm('Encerrar esta conferência? Depois disso, não será possível editá-la.'))return;
+    setSaving(true);setError('');
+    const {data,error:e}=await supabase.from('nexus_count_sessions').update({status:'closed'}).eq('id',remoteSession.id).eq('company_id',companyId).eq('status','draft').select('id,status').single();
+    if(e)setError(e.message);
+    else{setRemoteSession(x=>({...x,status:data.status}));setRemoteMessage('Conferência encerrada. Nenhum saldo foi modificado.');await fetchHistory();}
+    setSaving(false);
+  };
   const draftKey = companyId && report ? 'nexus-count-draft:' + companyId + ':' + report.items.length + ':' + report.items.reduce((h,p) => { const v=p.code+':'+p.quantity; for(let i=0;i<v.length;i++)h=(Math.imul(h,31)+v.charCodeAt(i))|0; return h; }, 7) : null;
   useEffect(() => {
     if (!draftKey) return;
@@ -57,7 +146,14 @@ export default function NexusStockImport({ companyId }) {
     if (!file) return;
     setError('');
     if (file.size > 10 * 1024 * 1024) { setError('Arquivo maior que 10 MB.'); return; }
-    try { const result = await readXpertFile(file); setReport(result); setCounted({}); setDraftNotice(''); }
+    try {
+      const result = await readXpertFile(file);
+      const raw = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256',raw);
+      const hash = [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
+      setReport(result);setCounted({});setDraftNotice('');setRemoteMessage('');
+      setReportName(file.name);setFingerprint(hash);setRemoteSession(null);
+    }
     catch (e) { setError(e.message); }
   };
   const startCamera = async () => {
@@ -101,12 +197,17 @@ export default function NexusStockImport({ companyId }) {
   };
   return <section style={{padding:24,color:'inherit',maxWidth:1150,margin:'auto'}}>
     <h2 style={{fontSize:24,fontWeight:700}}>Controle de Estoque — Importação XPERT</h2>
-    <p>Importe o relatório de conferência para consultar produtos e realizar a contagem. Esta etapa não modifica o banco.</p>
+    <p>Importe o relatório XPERT, conte os produtos e salve a conferência no Supabase. O saldo oficial de estoque não é alterado.</p>
     <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
       <label style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
+      <button onClick={saveRemote} disabled={!report||saving||loadingRemote||remoteSession?.status==='closed'} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
+      {remoteSession?.status==='draft'&&<button onClick={closeRemote} disabled={saving} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Encerrar conferência</button>}
       <button onClick={exportCounts} disabled={!report} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Exportar contagem</button>
     </div>
     {error && <p role="alert" style={{color:'#ef4444'}}>{error}</p>}
+    {remoteMessage&&<p role="status" style={{color:'#8ad9b1'}}>{remoteMessage}</p>}
+    {remoteSession&&<p style={{fontSize:12}}>Situação no Supabase: <strong>{remoteSession.status==='closed'?'Encerrada':'Em andamento'}</strong></p>}
+    <details style={{margin:'12px 0'}}><summary>Histórico de conferências no Supabase ({history.length})</summary>{history.length===0?<p>Nenhuma conferência salva.</p>:<ul>{history.map(x=><li key={x.id} style={{padding:6}}><button type="button" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)} style={{textDecoration:'underline'}}>{x.report_name} — {new Date(x.created_at).toLocaleString('pt-BR')} — {x.status==='closed'?'Encerrada':'Em andamento'}</button></li>)}</ul>}</details>
     {draftNotice && <p role="status" style={{color:'#8ad9b1'}}>{draftNotice}</p>}
     {report && <>
       <p><strong>{report.items.length}</strong> produtos reconhecidos • {report.headers} cabeçalhos • {report.errors.length} avisos</p>
@@ -115,7 +216,7 @@ export default function NexusStockImport({ companyId }) {
         <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Divergências: <strong>{divergentItems.length}</strong></div>
         <button type="button" onClick={clearDraft} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Limpar rascunho</button>
       </div>
-      <p style={{fontSize:12,opacity:.8}}>Rascunho salvo apenas neste navegador e separado por empresa e relatório. Para preservar ou compartilhar a contagem, exporte o CSV. Ainda não há sincronização com o Supabase.</p>
+      <p style={{fontSize:12,opacity:.8}}>O rascunho é salvo neste navegador. Clique em Salvar no Supabase para sincronizar a conferência; a contagem não altera saldos. Uma conferência encerrada é somente leitura.</p>
       {report.errors.length>0 && <details><summary>Ver avisos de importação</summary><ul>{report.errors.slice(0,30).map((x,i)=><li key={i}>{x}</li>)}</ul></details>}
       <div style={{display:'flex',gap:8,margin:'16px 0',flexWrap:'wrap'}}>
         <input aria-label="Pesquisar produto ou código de barras" placeholder="Código, barras ou descrição" value={query} onChange={e=>setQuery(e.target.value)} style={{padding:12,border:'1px solid #777',borderRadius:8,flex:'1 1 230px',color:'inherit',background:'transparent'}} />
@@ -124,7 +225,7 @@ export default function NexusStockImport({ companyId }) {
       <div id="nexus-stock-reader" style={{width:'100%',maxWidth:420,display:scanning?'block':'block'}} />
       {scanValue && <p>Último código lido: {scanValue}</p>}
       <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['Código','Produto','Código de barras','Saldo XPERT','Contagem','Diferença'].map(t=><th key={t} style={{textAlign:'left',padding:10,borderBottom:'1px solid #777'}}>{t}</th>)}</tr></thead>
-      <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td></tr>)}</tbody></table></div>
+      <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} disabled={remoteSession?.status==='closed'} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td></tr>)}</tbody></table></div>
       {filtered.length>150 && <p>Mostrando 150 de {filtered.length} resultados. Use a busca para localizar o produto.</p>}
     </>}
   </section>;
