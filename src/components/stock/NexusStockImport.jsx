@@ -43,7 +43,7 @@ export default function NexusStockImport({ companyId }) {
     if(!window.confirm('Publicar '+report.items.length+' produtos no setor '+name+'? Apenas o relatório deste setor será atualizado.'))return;
     setPublishing(true);setError('');setRemoteMessage('');
     try{
-      const products=report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity),category:p.category||'',barcode:p.barcode||'',cost:p.cost??null,price:p.price??null}));
+      const products=report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity),category:p.category||'',barcode:p.barcode||''}));
       const {data,error:e}=await supabase.rpc('nexus_publish_stock_group',{p_company:companyId,p_group_name:name,p_report_name:reportName||'Relatório XPERT',p_products:products});
       if(e)throw e;
       await refreshGroups();
@@ -236,7 +236,6 @@ export default function NexusStockImport({ companyId }) {
       </div>
       <p style={{fontSize:12,opacity:.8,marginTop:8}}>O Nexus identifica automaticamente as categorias presentes no CSV. Se o arquivo não trouxer essa informação, as categorias já salvas serão preservadas.</p>
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Códigos de barras presentes no arquivo: {report.items.filter(x=>x.barcode).length} de {report.items.length}. Se o XPERT não os exportar, o Nexus não poderá preenchê-los automaticamente.</p>}
-      {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Custos detectados: {report.items.filter(x=>x.cost!==null&&x.cost!==undefined).length} · Preços de venda detectados: {report.items.filter(x=>x.price!==null&&x.price!==undefined).length}. Campos ausentes preservam os valores comerciais existentes.</p>}
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Categorias identificadas no arquivo: {[...new Set(report.items.map(x=>x.category).filter(Boolean))].join(', ')||'Nenhuma — o arquivo não informa categorias.'}</p>}
       <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
       <div style={{marginTop:12}}>{groups.length?groups.map(g=><p key={g.id}>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p>):<p>Nenhum setor cadastrado.</p>}</div>
