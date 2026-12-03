@@ -9,7 +9,7 @@ export default function NexusExpirations({companyId}){
  const loadProducts=async()=>{
   const all=[];
   for(let start=0;;start+=500){
-    const {data,error:e}=await supabase.from('nexus_stock_items').select('id,code,name,category,active,report_group_id').eq('company_id',companyId).order('name').range(start,start+499);
+    const {data,error:e}=await supabase.from('nexus_stock_items').select('id,code,name,barcode,category,active,report_group_id').eq('company_id',companyId).order('name').range(start,start+499);
     if(e)throw e;
     all.push(...(data||[]));
     if((data||[]).length<500)break;
@@ -76,8 +76,8 @@ export default function NexusExpirations({companyId}){
     <label className="text-sm">Setor<select className="field mt-1" value={sector} onChange={e=>{setSector(e.target.value);setCategory('all');setForm(x=>({...x,item:''}))}}><option value="all">Todos os setores</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
     <label className="text-sm">Categoria<select className="field mt-1" value={category} onChange={e=>{setCategory(e.target.value);setForm(x=>({...x,item:''}))}}><option value="all">Todas as categorias</option>{categories.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
   </div>
-  {items.some(x=>x.active)&&<label className="block text-sm mb-3">Buscar produto do relatório<input className="field mt-1" placeholder="Digite nome ou código" value={productSearch} onChange={e=>setProductSearch(e.target.value)}/></label>}<form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-   <label className="text-sm md:col-span-2">Produto existente<select className="field mt-1" value={form.item} onChange={e=>setForm(x=>({...x,item:e.target.value}))}><option value="">Selecione um produto do relatório</option>{available.filter(x=>!productSearch||x.id===form.item||(x.code+" "+x.name).toLowerCase().includes(productSearch.toLowerCase())).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name}</option>)}</select></label>
+  {items.some(x=>x.active)&&<label className="block text-sm mb-3">Buscar produto do relatório<input className="field mt-1" placeholder="Digite nome, código ou código de barras" value={productSearch} onChange={e=>setProductSearch(e.target.value)}/></label>}<form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+   <label className="text-sm md:col-span-2">Produto existente<select className="field mt-1" value={form.item} onChange={e=>setForm(x=>({...x,item:e.target.value}))}><option value="">Selecione um produto do relatório</option>{available.filter(x=>!productSearch||x.id===form.item||(x.code+" "+x.name+" "+(x.barcode||"")).toLowerCase().includes(productSearch.toLowerCase())).map(x=><option key={x.id} value={x.id}>{x.code} — {x.name}{x.barcode?' · Barras: '+x.barcode:''}</option>)}</select></label>
    {!form.item&&!items.some(x=>x.active)&&<><label className="text-sm">Código do produto<input required className="field mt-1" maxLength={60} value={form.code} onChange={e=>setForm(x=>({...x,code:e.target.value}))}/></label><label className="text-sm">Nome do produto<input required className="field mt-1" maxLength={255} value={form.name} onChange={e=>setForm(x=>({...x,name:e.target.value}))}/></label><label className="text-sm md:col-span-2">Categoria<input className="field mt-1" maxLength={100} value={form.category} onChange={e=>setForm(x=>({...x,category:e.target.value}))}/></label></>}
    <label className="text-sm">Data de vencimento<input required type="date" className="field mt-1" value={form.date} onChange={e=>setForm(x=>({...x,date:e.target.value}))}/></label>
    <label className="text-sm">Quantidade<input required type="number" min="0.001" step="0.001" className="field mt-1" value={form.quantity} onChange={e=>setForm(x=>({...x,quantity:e.target.value}))}/></label>
