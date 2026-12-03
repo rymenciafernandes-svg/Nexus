@@ -21,6 +21,27 @@ export default function NexusStockImport({ companyId }) {
   const [remoteMessage, setRemoteMessage] = useState('');
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [history, setHistory] = useState([]);
+  const [currentReport,setCurrentReport]=useState(null);
+  const [publishing,setPublishing]=useState(false);
+  const refreshCurrent=async()=>{
+    if(!companyId)return;
+    const {data,error:e}=await supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle();
+    if(e)setError('Relatório atual: '+e.message);else setCurrentReport(data);
+  };
+  useEffect(()=>{void refreshCurrent();},[companyId]);
+  const publishReport=async(clear=false)=>{
+    if(publishing||!companyId||(!clear&&!report))return;
+    const name=clear?'Sem relatório':(reportName||'Relatório XPERT');
+    if(!window.confirm(clear?'Remover a lista ativa de produtos? Os registros históricos de validade e as contagens serão preservados.':'Substituir a lista ativa de produtos da empresa por '+report.items.length+' produtos do relatório '+name+'?'))return;
+    setPublishing(true);setError('');setRemoteMessage('');
+    try{
+      const products=clear?[]:report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity)}));
+      const {data,error:e}=await supabase.rpc('nexus_replace_stock_report',{p_company:companyId,p_report_name:name,p_products:products});
+      if(e)throw e;
+      await refreshCurrent();
+      setRemoteMessage(clear?'Lista ativa removida. Histórico preservado.':data+' produtos publicados para Validades e demais módulos de estoque.');
+    }catch(e){setError('Publicação do relatório: '+e.message)}finally{setPublishing(false)}
+  };
   const fetchHistory = async () => {
     if (!companyId || !supabase) return;
     const {data,error:err}=await supabase.from('nexus_count_sessions').select('id,report_name,status,created_at').eq('company_id',companyId).order('created_at',{ascending:false}).limit(20);
@@ -198,6 +219,15 @@ export default function NexusStockImport({ companyId }) {
   return <section style={{padding:24,color:'inherit',maxWidth:1150,margin:'auto'}}>
     <h2 style={{fontSize:24,fontWeight:700}}>Controle de Estoque — Importação XPERT</h2>
     <p>Importe o relatório XPERT, conte os produtos e salve a conferência no Supabase. O saldo oficial de estoque não é alterado.</p>
+    <div className="panel" style={{marginTop:16,padding:16}}>
+      <h3 style={{fontWeight:700}}>Relatório ativo da empresa</h3>
+      {currentReport&&currentReport.product_count>0?<p>{currentReport.report_name} — <strong>{currentReport.product_count} produtos</strong> · Atualizado em {new Date(currentReport.updated_at).toLocaleString('pt-BR')}</p>:<p>Nenhum relatório de produtos ativo. Importe um CSV XPERT e publique a lista para disponibilizar os produtos na aba Validades.</p>}
+      <p style={{fontSize:12,opacity:.8}}>A lista permanece no Supabase até você substituí-la ou removê-la. Salvar uma contagem não substitui a lista de produtos.</p>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:10}}>
+        <button className="primary" disabled={!report||publishing} onClick={()=>publishReport(false)}>{publishing?'Atualizando...':'Usar relatório como estoque ativo'}</button>
+        {currentReport?.product_count>0&&<button className="secondary" disabled={publishing} onClick={()=>publishReport(true)}>Remover relatório ativo</button>}
+      </div>
+    </div>
     <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
       <label style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
       <button onClick={saveRemote} disabled={!report||saving||loadingRemote||remoteSession?.status==='closed'} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
