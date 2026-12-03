@@ -5,7 +5,7 @@ const initial={item:'',code:'',name:'',category:'',batch:'',date:'',quantity:'1'
 const daysUntil=date=>{const today=new Date();const a=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());const [y,m,d]=date.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-a)/86400000)};
 const csv=(rows,name)=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 export default function NexusExpirations({companyId}){
- const [classification,setClassification]=useState({term:'',category:''}),[classifying,setClassifying]=useState(false),[items,setItems]=useState([]),[groups,setGroups]=useState([]),[sector,setSector]=useState('all'),[category,setCategory]=useState('all'),[entries,setEntries]=useState([]),[currentReport,setCurrentReport]=useState(null),[productSearch,setProductSearch]=useState(''),[form,setForm]=useState(initial),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [editing,setEditing]=useState(null),[classification,setClassification]=useState({term:'',category:''}),[classifying,setClassifying]=useState(false),[items,setItems]=useState([]),[groups,setGroups]=useState([]),[sector,setSector]=useState('all'),[category,setCategory]=useState('all'),[entries,setEntries]=useState([]),[currentReport,setCurrentReport]=useState(null),[productSearch,setProductSearch]=useState(''),[form,setForm]=useState(initial),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const loadProducts=async()=>{
   const all=[];
   for(let start=0;;start+=500){
@@ -40,6 +40,18 @@ export default function NexusExpirations({companyId}){
    const {error:e}=await supabase.rpc('nexus_expiry_register',{p_company:companyId,p_item:form.item||null,p_code:form.code,p_name:form.name,p_category:form.category,p_batch:form.batch,p_date:form.date,p_quantity:qty,p_notes:form.notes});
    if(e)throw e;await refresh();setForm(initial);setMessage('Validade registrada com sucesso.');
   }catch(e){setError(e.message||'Não foi possível salvar.');}finally{setBusy(false)}
+ };
+ const saveEdit=async e=>{
+  e.preventDefault();if(busy||!editing)return;
+  setBusy(true);setError('');setMessage('');
+  try{
+    const quantity=Number(editing.quantity);
+    if(!Number.isFinite(quantity)||quantity<=0)throw new Error('Informe uma quantidade válida.');
+    const {error:e}=await supabase.rpc('nexus_expiry_update',{p_company:companyId,p_expiry:editing.id,p_date:editing.expiration_date,p_quantity:quantity,p_batch:editing.batch_code,p_notes:editing.notes});
+    if(e)throw e;
+    await refresh();setEditing(null);setMessage('Lote atualizado com sucesso.');
+  }catch(e){setError(e.message||'Não foi possível atualizar o lote.');}
+  finally{setBusy(false);}
  };
  const classify=async()=>{
   if(sector==='all'||classification.term.trim().length<3||classification.category.trim().length<2){setError('Selecione um setor e informe uma palavra-chave e uma categoria.');return;}
@@ -85,9 +97,16 @@ export default function NexusExpirations({companyId}){
    <label className="text-sm">Observações<input className="field mt-1" maxLength={500} value={form.notes} onChange={e=>setForm(x=>({...x,notes:e.target.value}))}/></label>
    <div className="md:col-span-2"><button className="primary" disabled={busy||(!form.item&&items.some(x=>x.active))}>{busy?'Salvando...':'Registrar validade'}</button></div>
   </form></div>
+  {editing&&<div className="panel"><h3 className="font-semibold mb-3">Editar validade — {items.find(x=>x.id===editing.item_id)?.name||'Produto'}</h3><form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
+    <label className="text-sm">Vencimento<input required type="date" className="field mt-1" value={editing.expiration_date} onChange={e=>setEditing(x=>({...x,expiration_date:e.target.value}))}/></label>
+    <label className="text-sm">Quantidade<input required type="number" min="0.001" step="0.001" className="field mt-1" value={editing.quantity} onChange={e=>setEditing(x=>({...x,quantity:e.target.value}))}/></label>
+    <label className="text-sm">Lote<input className="field mt-1" maxLength={100} value={editing.batch_code||''} onChange={e=>setEditing(x=>({...x,batch_code:e.target.value}))}/></label>
+    <label className="text-sm">Observações<input className="field mt-1" maxLength={500} value={editing.notes||''} onChange={e=>setEditing(x=>({...x,notes:e.target.value}))}/></label>
+    <div className="md:col-span-2 flex gap-2"><button className="primary" disabled={busy}>{busy?'Salvando...':'Salvar alterações'}</button><button type="button" className="secondary" onClick={()=>setEditing(null)}>Cancelar</button></div>
+  </form></div>}
   <div className="panel"><div className="flex flex-wrap justify-between gap-3 mb-4"><h3 className="font-semibold">Lotes e vencimentos</h3><button className="secondary" onClick={()=>csv([['Código','Produto','Lote','Vencimento','Quantidade','Dias até vencer','Observações'],...filtered.map(x=>[x.product?.code,x.product?.name,x.batch_code,x.expiration_date,x.quantity,x.days,x.notes])],'nexus-validades.csv')}>Exportar CSV</button></div>
    <div className="flex gap-3 flex-wrap mb-4"><input className="field flex-1 min-w-48" placeholder="Buscar produto, código ou lote" value={search} onChange={e=>setSearch(e.target.value)}/><select className="field" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todos</option><option value="expired">Vencidos</option><option value="soon">Até 30 dias</option><option value="future">Mais de 30 dias</option></select></div>
-   <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{['Produto','Lote','Vencimento','Quantidade','Situação'].map(x=><th key={x} className="text-left p-2 border-b border-[#294236]">{x}</th>)}</tr></thead><tbody>{filtered.map(x=><tr key={x.id}><td className="p-2">{x.product?.name||'Produto não encontrado'} <span className="small">{x.product?.code||''}</span></td><td className="p-2">{x.batch_code||'—'}</td><td className="p-2">{x.expiration_date.split('-').reverse().join('/')}</td><td className="p-2">{x.quantity}</td><td className={'p-2 '+(x.days<0?'text-red-300':x.days<=30?'text-amber-300':'text-emerald-300')}>{x.days<0?'Vencido há '+Math.abs(x.days)+' dia(s)':x.days===0?'Vence hoje':x.days<=30?'Vence em '+x.days+' dia(s)':'Dentro do prazo'}</td></tr>)}</tbody></table></div>
+   <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{['Produto','Lote','Vencimento','Quantidade','Situação','Ações'].map(x=><th key={x} className="text-left p-2 border-b border-[#294236]">{x}</th>)}</tr></thead><tbody>{filtered.map(x=><tr key={x.id}><td className="p-2">{x.product?.name||'Produto não encontrado'} <span className="small">{x.product?.code||''}</span></td><td className="p-2">{x.batch_code||'—'}</td><td className="p-2">{x.expiration_date.split('-').reverse().join('/')}</td><td className="p-2">{x.quantity}</td><td className={'p-2 '+(x.days<0?'text-red-300':x.days<=30?'text-amber-300':'text-emerald-300')}>{x.days<0?'Vencido há '+Math.abs(x.days)+' dia(s)':x.days===0?'Vence hoje':x.days<=30?'Vence em '+x.days+' dia(s)':'Dentro do prazo'}</td><td className="p-2"><button className="secondary" type="button" onClick={()=>{setEditing({id:x.id,item_id:x.item_id,expiration_date:x.expiration_date,quantity:String(x.quantity),batch_code:x.batch_code||'',notes:x.notes||''});setError('');setMessage('')}}>Editar</button></td></tr>)}</tbody></table></div>
    {!filtered.length&&<p className="small mt-3">Nenhum lote encontrado para este filtro.</p>}
    {entries.length===1000&&<p className="small mt-3">Mostrando até 1.000 registros. Amplie a consulta para obter o histórico completo.</p>}
   </div>
