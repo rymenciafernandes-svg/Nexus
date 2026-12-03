@@ -40,7 +40,6 @@ export default function NexusCommercial({companyId}){
    const data=await fetchData();setProducts(data.products);setGroups(data.groups);setHistory(data.history);setEditing(null);setMessage('Custo e preço salvos. Histórico atualizado quando houver alteração do preço.');
   }catch(e){setError(e.message||'Não foi possível salvar')}finally{setBusy(false)}
  };
- const sectors=groups.filter(g=>g.id===sector);
  const categories=[...new Set(products.filter(p=>sector==='all'||p.report_group_id===sector).map(p=>p.category||'Sem categoria'))].sort();
  const filtered=products.filter(p=>(sector==='all'||p.report_group_id===sector)&&(category==='all'||(p.category||'Sem categoria')===category)&&(p.code+' '+p.name+' '+(p.barcode||'')).toLowerCase().includes(query.toLowerCase()));
  const pageRows=filtered.slice(page*50,(page+1)*50);
