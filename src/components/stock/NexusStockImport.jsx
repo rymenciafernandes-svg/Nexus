@@ -9,13 +9,23 @@ export default function NexusStockImport() {
   const [counted, setCounted] = useState({});
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const readerRef = useRef(null);
-  const runningRef = useRef(false);
+  const scannerRef = useRef(null);
+  const cameraBusyRef = useRef(false);
   const [scanValue, setScanValue] = useState('');
-  const stopCamera = () => { runningRef.current = false; streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setScanning(false); };
-  useEffect(() => () => { runningRef.current = false; streamRef.current?.getTracks().forEach(t => t.stop()); }, []);
+  const stopCamera = async () => {
+    const scanner = scannerRef.current;
+    scannerRef.current = null;
+    setScanning(false);
+    if (scanner) {
+      try { await scanner.stop(); } catch { /* already stopped */ }
+      try { scanner.clear(); } catch { /* already cleared */ }
+    }
+  };
+  useEffect(() => () => {
+    const scanner = scannerRef.current;
+    scannerRef.current = null;
+    if (scanner) scanner.stop().catch(() => {}).finally(() => { try { scanner.clear(); } catch {} });
+  }, []);
   const load = async (file) => {
     if (!file) return;
     setError('');
@@ -24,28 +34,34 @@ export default function NexusStockImport() {
     catch (e) { setError(e.message); }
   };
   const startCamera = async () => {
+    if (cameraBusyRef.current || scanning) return;
     setError('');
-    if (!navigator.mediaDevices?.getUserMedia) { setError('A câmera exige HTTPS e permissão do navegador.'); return; }
-    if (!('BarcodeDetector' in window)) { setError('Leitor automático indisponível neste navegador. Digite ou use um leitor USB no campo de busca.'); return; }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('A câmera exige HTTPS e permissão do navegador.');
+      return;
+    }
+    cameraBusyRef.current = true;
     try {
-      const formats = await window.BarcodeDetector.getSupportedFormats();
-      const detector = new window.BarcodeDetector({ formats: formats.filter(f => ['ean_13','ean_8','code_128','code_39','upc_a','upc_e','itf'].includes(f)) });
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-      streamRef.current = stream; runningRef.current = true; setScanning(true);
-      await new Promise(resolve => setTimeout(resolve, 50));
-      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
-      const scan = async () => {
-        if (!runningRef.current) return;
-        try {
-          if (videoRef.current?.readyState >= 2) {
-            const results = await detector.detect(videoRef.current);
-            if (results.length) { const value = results[0].rawValue; setQuery(value); setScanValue(value); stopCamera(); return; }
-          }
-        } catch { /* camera frame not ready */ }
-        if (runningRef.current) readerRef.current = requestAnimationFrame(scan);
-      };
-      readerRef.current = requestAnimationFrame(scan);
-    } catch (e) { stopCamera(); setError(`Não foi possível iniciar a câmera: ${e.message}`); }
+      const { Html5Qrcode } = await import('html5-qrcode');
+      const scanner = new Html5Qrcode('nexus-stock-reader', { verbose: false });
+      scannerRef.current = scanner;
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 250, height: 140 } },
+        value => {
+          setQuery(value);
+          setScanValue(value);
+          void stopCamera();
+        },
+        () => {}
+      );
+      if (scannerRef.current === scanner) setScanning(true);
+    } catch (e) {
+      await stopCamera();
+      setError('Não foi possível iniciar a câmera. Verifique a permissão e tente novamente: ' + (e?.message || 'Erro desconhecido'));
+    } finally {
+      cameraBusyRef.current = false;
+    }
   };
   const filtered = (report?.items || []).filter(p => [p.code,p.barcode,p.alternative_code,p.name].some(v => String(v).toLowerCase().includes(query.toLowerCase())));
   const exportCounts = () => {
@@ -69,9 +85,9 @@ export default function NexusStockImport() {
       {report.errors.length>0 && <details><summary>Ver avisos de importação</summary><ul>{report.errors.slice(0,30).map((x,i)=><li key={i}>{x}</li>)}</ul></details>}
       <div style={{display:'flex',gap:8,margin:'16px 0',flexWrap:'wrap'}}>
         <input aria-label="Pesquisar produto ou código de barras" placeholder="Código, barras ou descrição" value={query} onChange={e=>setQuery(e.target.value)} style={{padding:12,border:'1px solid #777',borderRadius:8,flex:'1 1 230px',color:'inherit',background:'transparent'}} />
-        <button onClick={scanning?stopCamera:startCamera} style={{padding:12,border:'1px solid #777',borderRadius:8}}>{scanning?'Fechar câmera':'Abrir câmera'}</button>
+        <button onClick={scanning?()=>{void stopCamera()}:startCamera} style={{padding:12,border:'1px solid #777',borderRadius:8}}>{scanning?'Fechar câmera':'Abrir câmera'}</button>
       </div>
-      {scanning && <video ref={videoRef} playsInline muted style={{maxWidth:420,width:'100%',borderRadius:12}} />}
+      <div id="nexus-stock-reader" style={{width:'100%',maxWidth:420,display:scanning?'block':'block'}} />
       {scanValue && <p>Último código lido: {scanValue}</p>}
       <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['Código','Produto','Código de barras','Saldo XPERT','Contagem','Diferença'].map(t=><th key={t} style={{textAlign:'left',padding:10,borderBottom:'1px solid #777'}}>{t}</th>)}</tr></thead>
       <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td></tr>)}</tbody></table></div>
