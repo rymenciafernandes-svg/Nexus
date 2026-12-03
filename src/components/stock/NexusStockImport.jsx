@@ -25,7 +25,6 @@ export default function NexusStockImport({ companyId }) {
   const [publishing,setPublishing]=useState(false);
   const [groups,setGroups]=useState([]);
   const [groupName,setGroupName]=useState('Posto');
-  const [defaultCategory,setDefaultCategory]=useState('');
   const refreshGroups=async()=>{
     const {data,error:e}=await supabase.from('nexus_stock_report_groups').select('id,name,report_name,updated_at').eq('company_id',companyId).order('name');
     if(e)setError(e.message);else setGroups(data||[]);
@@ -44,7 +43,7 @@ export default function NexusStockImport({ companyId }) {
     if(!window.confirm('Publicar '+report.items.length+' produtos no setor '+name+'? Apenas o relatório deste setor será atualizado.'))return;
     setPublishing(true);setError('');setRemoteMessage('');
     try{
-      const products=report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity),category:defaultCategory.trim()}));
+      const products=report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity),category:p.category||''}));
       const {data,error:e}=await supabase.rpc('nexus_publish_stock_group',{p_company:companyId,p_group_name:name,p_report_name:reportName||'Relatório XPERT',p_products:products});
       if(e)throw e;
       await refreshGroups();
@@ -234,9 +233,9 @@ export default function NexusStockImport({ companyId }) {
       <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:12}}>
         <label>Setor do relatório<input className="field" list="nexus-report-groups" value={groupName} onChange={e=>setGroupName(e.target.value)} maxLength={80} placeholder="Ex.: Posto ou Conveniência" /></label>
         <datalist id="nexus-report-groups">{groups.map(g=><option key={g.id} value={g.name}/>)}</datalist>
-        <label>Categoria dos produtos (opcional)<input className="field" value={defaultCategory} onChange={e=>setDefaultCategory(e.target.value)} maxLength={100} placeholder="Ex.: Lubrificantes, Aditivos" /></label>
       </div>
-      <p style={{fontSize:12,opacity:.8,marginTop:8}}>Use uma categoria quando o arquivo contiver produtos da mesma categoria. Caso contrário, deixe em branco e classifique os produtos depois.</p>
+      <p style={{fontSize:12,opacity:.8,marginTop:8}}>O Nexus identifica automaticamente as categorias presentes no CSV. Se o arquivo não trouxer essa informação, as categorias já salvas serão preservadas.</p>
+      {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Categorias identificadas no arquivo: {[...new Set(report.items.map(x=>x.category).filter(Boolean))].join(', ')||'Nenhuma — o arquivo não informa categorias.'}</p>}
       <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
       <div style={{marginTop:12}}>{groups.length?groups.map(g=><p key={g.id}>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p>):<p>Nenhum setor cadastrado.</p>}</div>
     </div>
