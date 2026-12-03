@@ -82,7 +82,7 @@ export default function NexusStockImport({ companyId }) {
       }else if(existingCount!==report.items.length){
         throw new Error('A conferência no banco está incompleta. Nenhuma quantidade foi sobrescrita. Confira antes de continuar.');
       }
-      const changes=report.items.filter(x=>counted[x.code]!==undefined&&counted[x.code]!=='');
+      const changes=report.items.filter(x=>counted[x.code]!==undefined&&counted[x.code]!==''&&Number.isFinite(Number(counted[x.code]))&&Number(counted[x.code])>=0);
       for(let i=0;i<changes.length;i+=10){
         const results=await Promise.all(changes.slice(i,i+10).map(x=>supabase.from('nexus_count_lines').update({counted_quantity:Number(counted[x.code])}).eq('company_id',companyId).eq('session_id',session.id).eq('code',x.code).select('id')));
         const failed=results.find(x=>x.error||!x.data?.length);
@@ -104,7 +104,7 @@ export default function NexusStockImport({ companyId }) {
   };
   const draftKey = companyId && report ? 'nexus-count-draft:' + companyId + ':' + report.items.length + ':' + report.items.reduce((h,p) => { const v=p.code+':'+p.quantity; for(let i=0;i<v.length;i++)h=(Math.imul(h,31)+v.charCodeAt(i))|0; return h; }, 7) : null;
   useEffect(() => {
-    if (!draftKey) return;
+    if (!draftKey || remoteSession) return;
     try {
       const saved = localStorage.getItem(draftKey);
       if (saved) {
@@ -115,12 +115,12 @@ export default function NexusStockImport({ companyId }) {
         }
       }
     } catch { setDraftNotice('Não foi possível recuperar o rascunho local.'); }
-  }, [draftKey]);
+  }, [draftKey, remoteSession]);
   useEffect(() => {
-    if (!draftKey) return;
+    if (!draftKey || remoteSession?.status==='closed') return;
     try { localStorage.setItem(draftKey, JSON.stringify(counted)); }
     catch { setDraftNotice('Armazenamento local indisponível. Exporte a contagem para não perder os dados.'); }
-  }, [draftKey, counted]);
+  }, [draftKey, counted, remoteSession?.status]);
   const clearDraft = () => {
     if (!draftKey || !window.confirm('Apagar as quantidades contadas deste relatório neste navegador?')) return;
     setCounted({});
