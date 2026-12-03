@@ -27,7 +27,7 @@ function parseCommercial(text){
  return {items,errors,columns};
 }
 export default function NexusCommercial({companyId,view='analysis'}){
- const [targetMargin,setTargetMargin]=useState('30'),[products,setProducts]=useState([]),[history,setHistory]=useState([]),[preview,setPreview]=useState(null),[fileName,setFileName]=useState(''),[tab,setTab]=useState('products'),[form,setForm]=useState(null),[query,setQuery]=useState(''),[page,setPage]=useState(0),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[mode,setMode]=useState('margin'),[sim,setSim]=useState({cost:'100',price:'150'}),[compare,setCompare]=useState(['','']);
+ const [targetMargin,setTargetMargin]=useState('30'),[products,setProducts]=useState([]),[history,setHistory]=useState([]),[preview,setPreview]=useState(null),[fileName,setFileName]=useState(''),[form,setForm]=useState(null),[query,setQuery]=useState(''),[page,setPage]=useState(0),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[mode,setMode]=useState('margin'),[sim,setSim]=useState({cost:'100',price:'150'}),[compare,setCompare]=useState(['','']);
  const load=async()=>{
   const all=[];for(let start=0;;start+=500){const {data,error:e}=await supabase.from('nexus_commercial_products').select('*').eq('company_id',companyId).order('code').range(start,start+499);if(e)throw e;all.push(...(data||[]));if((data||[]).length<500)break}
   const {data:h,error:e}=await supabase.from('nexus_commercial_price_history').select('*').eq('company_id',companyId).order('changed_at',{ascending:false}).limit(500);if(e)throw e;
@@ -40,8 +40,8 @@ export default function NexusCommercial({companyId,view='analysis'}){
  const exportCommercial=()=>{
   const escape=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const rows=[['Código','Produto','Categoria','Custo','Preço de Venda','Quantidade','Lucro Unitário','Margem (%)','Markup (%)'],...filtered.map(p=>[p.code,p.name,p.category,p.cost,p.price,p.stock,(Number(p.price)-Number(p.cost)).toFixed(2),margin(Number(p.price),Number(p.cost)).toFixed(2),markup(Number(p.price),Number(p.cost)).toFixed(2)])];
-  const csv='\\uFEFF'+rows.map(row=>row.map(escape).join(';')).join('\\r\\n');
-  const blob=new Blob([csv.replace('\\uFEFF','\uFEFF').replace(/\\r\\n/g,'\r\n')],{type:'text/csv;charset=utf-8'});
+  const csv='\uFEFF'+rows.map(row=>row.map(escape).join(';')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
   const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='nexus-analise-comercial.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
  const filtered=products.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(query.toLowerCase()));
