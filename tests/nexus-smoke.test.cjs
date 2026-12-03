@@ -39,3 +39,27 @@ test('Menu mantém Comercial independente do Estoque',()=>{
  assert.match(home,/label:'COMERCIAL'/);
  assert.match(home,/NexusCommercial/);
 });
+
+test('Envio de OC exige autenticação e confirmação explícita',()=>{
+ const api=read('src/pages/api/oc-send.js');
+ assert.match(api,/req\.method!=='POST'/);
+ assert.match(api,/Bearer/);
+ assert.match(api,/confirmar!==true/);
+ assert.match(api,/nexus_oc_claim_send/);
+ assert.match(api,/Idempotency-Key/);
+ assert.match(api,/SUPABASE_SERVICE_ROLE_KEY/);
+});
+test('PDF de OC tem limite de tamanho e assinatura validada',()=>{
+ const api=read('src/pages/api/oc-send.js');
+ assert.match(api,/5\*1024\*1024/);
+ assert.match(api,/%PDF-/);
+});
+test('Faturamento e OC ficam em seção própria',()=>{
+ assert.match(home,/label:'FATURAMENTO'/);
+ assert.match(home,/\['oc-dispatch','Envio de Ordens de Compra'/);
+});
+test('Barras invisíveis preservam rolagem independente',()=>{
+ assert.match(home,/nexus-scroll-area/);
+ assert.match(home,/scrollbar-width: none/);
+ assert.match(home,/md:overflow-y-auto/);
+});
