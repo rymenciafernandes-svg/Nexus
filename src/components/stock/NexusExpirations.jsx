@@ -5,7 +5,7 @@ const initial={item:'',code:'',name:'',category:'',batch:'',date:'',quantity:'1'
 const daysUntil=date=>{const today=new Date();const a=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());const [y,m,d]=date.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-a)/86400000)};
 const csv=(rows,name)=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 export default function NexusExpirations({companyId}){
- const [items,setItems]=useState([]),[groups,setGroups]=useState([]),[sector,setSector]=useState('all'),[category,setCategory]=useState('all'),[entries,setEntries]=useState([]),[currentReport,setCurrentReport]=useState(null),[productSearch,setProductSearch]=useState(''),[form,setForm]=useState(initial),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [classification,setClassification]=useState({term:'',category:''}),[classifying,setClassifying]=useState(false),[items,setItems]=useState([]),[groups,setGroups]=useState([]),[sector,setSector]=useState('all'),[category,setCategory]=useState('all'),[entries,setEntries]=useState([]),[currentReport,setCurrentReport]=useState(null),[productSearch,setProductSearch]=useState(''),[form,setForm]=useState(initial),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const loadProducts=async()=>{
   const all=[];
   for(let start=0;;start+=500){
@@ -41,6 +41,18 @@ export default function NexusExpirations({companyId}){
    if(e)throw e;await refresh();setForm(initial);setMessage('Validade registrada com sucesso.');
   }catch(e){setError(e.message||'Não foi possível salvar.');}finally{setBusy(false)}
  };
+ const classify=async()=>{
+  if(sector==='all'||classification.term.trim().length<3||classification.category.trim().length<2){setError('Selecione um setor e informe uma palavra-chave e uma categoria.');return;}
+  const count=items.filter(x=>x.active&&x.report_group_id===sector&&x.name.toLowerCase().includes(classification.term.trim().toLowerCase())).length;
+  if(!count){setError('Nenhum produto corresponde à palavra-chave.');return;}
+  if(!window.confirm('Classificar '+count+' produtos do setor selecionado como '+classification.category+'?'))return;
+  setClassifying(true);setError('');setMessage('');
+  try{
+    const {data,error:e}=await supabase.rpc('nexus_classify_stock_products',{p_company:companyId,p_group:sector,p_search:classification.term.trim(),p_category:classification.category.trim()});
+    if(e)throw e;
+    await refresh();setMessage(data+' produtos classificados na categoria '+classification.category+'.');
+  }catch(e){setError(e.message)}finally{setClassifying(false)}
+ };
  const available=items.filter(x=>x.active&&(sector==='all'||x.report_group_id===sector)&&(category==='all'||(x.category||'Sem categoria')===category));
  const categories=[...new Set(items.filter(x=>x.active&&(sector==='all'||x.report_group_id===sector)).map(x=>x.category||'Sem categoria'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const rows=entries.map(x=>({...x,product:items.find(i=>i.id===x.item_id),days:daysUntil(x.expiration_date)}));
@@ -50,6 +62,14 @@ export default function NexusExpirations({companyId}){
   <div className="panel"><h2 className="text-xl font-semibold">Controle de Validades</h2><p className="small mt-2">Registre lotes e acompanhe vencimentos. Os registros são separados por empresa e não alteram o saldo oficial de estoque.</p></div>
   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Lotes registrados',rows.length],['Vencidos',expired],['Vencem em 30 dias',soon],['Fora do alerta',rows.length-expired-soon]].map(([label,n])=><div className="panel" key={label}><p className="small">{label}</p><p className="text-2xl font-bold mt-2">{n}</p></div>)}</div>
   {error&&<p role="alert" className="text-red-300">{error}</p>}{message&&<p role="status" className="text-emerald-300">{message}</p>}
+  <div className="panel"><h3 className="font-semibold mb-3">Organizar categorias dos produtos</h3><p className="small mb-3">Escolha um setor e classifique produtos pela palavra-chave do nome, por exemplo LUBRIFICANTE ou ADITIVO. Confira a quantidade antes de confirmar.</p>
+    <div className="grid md:grid-cols-3 gap-3">
+      <label className="text-sm">Setor<select className="field mt-1" value={sector} onChange={e=>{setSector(e.target.value);setCategory('all');setForm(x=>({...x,item:''}))}}><option value="all">Escolha um setor</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+      <label className="text-sm">Palavra-chave<input className="field mt-1" placeholder="Ex.: LUBRIFICANTE" value={classification.term} onChange={e=>setClassification(x=>({...x,term:e.target.value}))}/></label>
+      <label className="text-sm">Categoria<input className="field mt-1" placeholder="Ex.: Lubrificantes" value={classification.category} onChange={e=>setClassification(x=>({...x,category:e.target.value}))}/></label>
+    </div>
+    <button className="secondary mt-3" disabled={classifying||sector==='all'} onClick={classify}>{classifying?'Classificando...':'Classificar produtos encontrados'}</button>
+  </div>
   <div className="panel"><h3 className="font-semibold mb-3">Registrar vencimento</h3>
   <p className="small mb-3">{items.some(x=>x.active)?'Selecione o setor e a categoria para localizar os produtos dos relatórios importados.':'Nenhum produto ativo. Importe um relatório na aba Importação e Contagem.'}</p>
   <div className="grid md:grid-cols-2 gap-3 mb-3">
