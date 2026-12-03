@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { readXpertFile } from '../../lib/xpertCsv';
 
 /** Importação e contagem em memória. Não altera estoque nem envia arquivos ao servidor. */
-export default function NexusStockImport() {
+export default function NexusStockImport({ companyId }) {
   const [report, setReport] = useState(null);
   const [query, setQuery] = useState('');
   const [counted, setCounted] = useState({});
@@ -12,6 +12,33 @@ export default function NexusStockImport() {
   const scannerRef = useRef(null);
   const cameraBusyRef = useRef(false);
   const [scanValue, setScanValue] = useState('');
+  const [draftNotice, setDraftNotice] = useState('');
+  const draftKey = companyId && report ? 'nexus-count-draft:' + companyId + ':' + report.items.length + ':' + report.items.reduce((h,p) => { const v=p.code+':'+p.quantity; for(let i=0;i<v.length;i++)h=(Math.imul(h,31)+v.charCodeAt(i))|0; return h; }, 7) : null;
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      const saved = localStorage.getItem(draftKey);
+      if (saved) {
+        const draft = JSON.parse(saved);
+        if (draft && typeof draft === 'object' && !Array.isArray(draft)) {
+          setCounted(draft);
+          setDraftNotice('Rascunho desta contagem recuperado neste navegador.');
+        }
+      }
+    } catch { setDraftNotice('Não foi possível recuperar o rascunho local.'); }
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftKey) return;
+    try { localStorage.setItem(draftKey, JSON.stringify(counted)); }
+    catch { setDraftNotice('Armazenamento local indisponível. Exporte a contagem para não perder os dados.'); }
+  }, [draftKey, counted]);
+  const clearDraft = () => {
+    if (!draftKey || !window.confirm('Apagar as quantidades contadas deste relatório neste navegador?')) return;
+    setCounted({});
+    setDraftNotice('Rascunho de contagem limpo.');
+  };
+  const countedItems = report?.items.filter(p => counted[p.code] !== undefined && counted[p.code] !== '') || [];
+  const divergentItems = countedItems.filter(p => Math.abs(Number(counted[p.code]) - p.quantity) > 0.00001);
   const stopCamera = async () => {
     const scanner = scannerRef.current;
     scannerRef.current = null;
@@ -30,7 +57,7 @@ export default function NexusStockImport() {
     if (!file) return;
     setError('');
     if (file.size > 10 * 1024 * 1024) { setError('Arquivo maior que 10 MB.'); return; }
-    try { const result = await readXpertFile(file); setReport(result); setCounted({}); }
+    try { const result = await readXpertFile(file); setReport(result); setCounted({}); setDraftNotice(''); }
     catch (e) { setError(e.message); }
   };
   const startCamera = async () => {
@@ -80,8 +107,15 @@ export default function NexusStockImport() {
       <button onClick={exportCounts} disabled={!report} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Exportar contagem</button>
     </div>
     {error && <p role="alert" style={{color:'#ef4444'}}>{error}</p>}
+    {draftNotice && <p role="status" style={{color:'#8ad9b1'}}>{draftNotice}</p>}
     {report && <>
       <p><strong>{report.items.length}</strong> produtos reconhecidos • {report.headers} cabeçalhos • {report.errors.length} avisos</p>
+      <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'12px 0'}}>
+        <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Contados: <strong>{countedItems.length}</strong> / {report.items.length}</div>
+        <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Divergências: <strong>{divergentItems.length}</strong></div>
+        <button type="button" onClick={clearDraft} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Limpar rascunho</button>
+      </div>
+      <p style={{fontSize:12,opacity:.8}}>Rascunho salvo apenas neste navegador e separado por empresa e relatório. Para preservar ou compartilhar a contagem, exporte o CSV. Ainda não há sincronização com o Supabase.</p>
       {report.errors.length>0 && <details><summary>Ver avisos de importação</summary><ul>{report.errors.slice(0,30).map((x,i)=><li key={i}>{x}</li>)}</ul></details>}
       <div style={{display:'flex',gap:8,margin:'16px 0',flexWrap:'wrap'}}>
         <input aria-label="Pesquisar produto ou código de barras" placeholder="Código, barras ou descrição" value={query} onChange={e=>setQuery(e.target.value)} style={{padding:12,border:'1px solid #777',borderRadius:8,flex:'1 1 230px',color:'inherit',background:'transparent'}} />
