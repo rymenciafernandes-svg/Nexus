@@ -22,11 +22,11 @@ export default async function handler(req,res){
  if(readError)return res.status(403).json({error:'Sem permissão para consultar este envio'});
  const oc=rows?.[0];if(!oc||oc.created_by!==user.id)return res.status(404).json({error:'Rascunho não encontrado'});
  if(oc.status!=='draft')return res.status(409).json({error:'Rascunho já processado. Não é permitido reenviar automaticamente'});
- if(!validEmail(oc.recipient_email))return res.status(400).json({error:'Destinatário inválido'});
+ const recipients=String(oc.recipient_email||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean);if(!recipients.length||recipients.length>20||!recipients.every(validEmail)||new Set(recipients.map(x=>x.toLowerCase())).size!==recipients.length)return res.status(400).json({error:'Informe entre 1 e 20 destinatários válidos e sem duplicidade'});
  const {data:claimed,error:claimError}=await db.rpc('nexus_oc_claim_send',{p_id:id});
  if(claimError||claimed!==true)return res.status(409).json({error:'Envio já reservado ou não autorizado'});
  try{
-  const payload={from,to:[oc.recipient_email],subject:oc.subject,text:oc.message||'Segue a ordem de compra '+oc.reference,...(attachment?{attachments:[attachment]}:{})};
+  const payload={from,to:recipients,subject:oc.subject,text:oc.message||'Segue a ordem de compra '+oc.reference,...(attachment?{attachments:[attachment]}:{})};
   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});
   const data=await response.json().catch(()=>({}));
   if(!response.ok){await admin.rpc('nexus_oc_finish_send',{p_id:id,p_success:false});return res.status(502).json({error:'Provedor recusou o envio. Confira o painel do serviço antes de tentar novamente.'})}
