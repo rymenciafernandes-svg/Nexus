@@ -26,11 +26,12 @@ export default function NexusExpirations({companyId}){
   if(b.error||c.error||g.error)throw new Error(b.error?.message||c.error?.message||g.error?.message);
   setItems(a);setEntries(b.data||[]);setCurrentReport(c.data);setGroups(g.data||[]);
  };
- useEffect(()=>{let active=true;setItems([]);setEntries([]);setError('');if(!companyId)return;
+ useEffect(()=>{let active=true;setItems([]);setGroups([]);setEntries([]);setError('');if(!companyId)return;
   Promise.all([
-   supabase.from('nexus_stock_items').select('id,code,name,category,active').eq('company_id',companyId).eq('active',true).order('name').limit(1000),
+   loadProducts(),
    supabase.from('nexus_stock_expirations').select('id,item_id,batch_code,expiration_date,quantity,notes,created_at').eq('company_id',companyId).order('expiration_date').limit(1000),
-   supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle()
+   supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle(),
+   supabase.from('nexus_stock_report_groups').select('id,name,report_name').eq('company_id',companyId).order('name')
   ]).then(([a,b,c,g])=>{if(!active)return;if(b.error||c.error||g.error)setError(b.error?.message||c.error?.message||g.error?.message);else{setItems(a);setEntries(b.data||[]);setCurrentReport(c.data);setGroups(g.data||[])}}).catch(e=>{if(active)setError(e.message)});
   return()=>{active=false};
  },[companyId]);
