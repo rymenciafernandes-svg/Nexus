@@ -18,11 +18,11 @@ function parseCommercial(text){
   for(let i=0;i<rows.length;i++){
    const row=rows[i],first=String(row[0]??'').trim();
    if(/^grupo:$/i.test(first)){category=String(row.filter(v=>String(v??'').trim()).slice(-1)[0]||'').trim().slice(0,100);continue}
-   if(!/^\\d{1,60}$/.test(first)||String(row[1]??'').trim()!=='-')continue;
+   if(!/^\d{1,60}$/.test(first)||String(row[1]??'').trim()!=='-')continue;
    const populated=row.map((v,j)=>({value:String(v??'').trim(),index:j})).filter(x=>x.value);
-   const nameCell=populated.find(x=>x.index>1 && !/^-?\\d[\\d.,]*\\s*%?$/.test(x.value) && x.value!=='-');
+   const nameCell=populated.find(x=>x.index>1 && !/^-?\d[\d.,]*\s*%?$/.test(x.value) && x.value!=='-');
    if(!nameCell)continue;
-   const numericCells=populated.filter(x=>x.index>nameCell.index && /^-?\\d[\\d.,]*$/.test(x.value));
+   const numericCells=populated.filter(x=>x.index>nameCell.index && /^-?\d[\d.,]*$/.test(x.value));
    if(numericCells.length<3){errors.push('Linha '+(i+1)+': custos ou venda não identificados');continue}
    const cost=number(numericCells[0].value),stock=number(numericCells[1].value),price=number(numericCells[2].value);
    if([cost,stock,price].some(v=>v===null||!Number.isFinite(v)||v<0)){errors.push('Linha '+(i+1)+': valor inválido');continue}
