@@ -48,13 +48,13 @@ export function parseXpertCsv(text) {
     if (!columns) return;
     if (countingLayout) {
       const marker=clean(row[0]).toLowerCase();
-      if(marker==='grupo:' && clean(row[5])) { currentCategory=clean(row[5]).slice(0,100); return; }
+      if(marker==='grupo:') { const entries=row.map((v,j)=>({v:clean(v),j})).filter(x=>x.v && x.j>0); const label=entries.find(x=>!/^[0-9]+$/.test(x.v)); if(label)currentCategory=label.v.slice(0,100); return; }
       if(/^empresa:|^sub-grupo:|^artigo:/.test(marker)) return;
       const code=clean(row[0]);
       if(!/^\d{1,60}$/.test(code)) return;
-      const name=clean(row[9]) || clean(row[3]);
+      const name=clean(row[9]) || clean(row[8]) || clean(row[3]);
       if(!name) return;
-      const quantity=numeric(clean(row[21]) || clean(row[13]) || clean(row[24]));
+      const quantity=numeric(clean(row[21]) || clean(row[19]) || clean(row[13]) || clean(row[24]));
       if(quantity===null || quantity<0){errors.push('Linha '+(i+1)+': quantidade inválida para '+code);return;}
       if(byCode.has(code)){errors.push('Linha '+(i+1)+': código duplicado '+code);return;}
       byCode.set(code,{code,name,quantity,category:currentCategory,barcode:clean(row[4]),alternative_code:'',cost:null,price:null,counted:null,difference:null});
