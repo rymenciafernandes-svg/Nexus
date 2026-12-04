@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Player} from '@remotion/player';
-import {Volume2,VolumeX,Play,Pause} from 'lucide-react';
+import {Volume2,VolumeX,Play} from 'lucide-react';
 import {NexusIntro,nexusVideo} from './NexusIntro';
 
 // Trilha instrumental original, sintetizada no navegador, sem arquivos ou músicas de terceiros.
@@ -25,15 +25,17 @@ function makeSound(){
  };
 }
 export default function NexusVideoCard(){
- const [expanded,setExpanded]=useState(true),[muted,setMuted]=useState(true);
+ const [expanded,setExpanded]=useState(true),[muted,setMuted]=useState(false);
  const sound=useRef(null),playing=useRef(false),player=useRef(null);
  const stop=useCallback(()=>{playing.current=false;sound.current?.stop()},[]);
  useEffect(()=>()=>{sound.current?.close();sound.current=null},[]);
- const start=useCallback(()=>{playing.current=true;if(!muted){if(!sound.current)sound.current=makeSound();sound.current?.start()}},[muted]);
- const toggleMute=()=>{setMuted(v=>{if(v&&playing.current){if(!sound.current)sound.current=makeSound();sound.current?.start()}else sound.current?.stop();return !v})};
- const replay=()=>{stop();sound.current?.reset();player.current?.seekTo(0);player.current?.play()};
+ const mutedRef=useRef(muted);mutedRef.current=muted;
+ const start=useCallback(()=>{playing.current=true;if(!mutedRef.current){if(!sound.current)sound.current=makeSound();sound.current?.start()}},[]);
+ useEffect(()=>{const instance=player.current;if(!instance)return;instance.addEventListener('play',start);instance.addEventListener('pause',stop);instance.addEventListener('ended',stop);return ()=>{instance.removeEventListener('play',start);instance.removeEventListener('pause',stop);instance.removeEventListener('ended',stop)}},[expanded,start,stop]);
+ const toggleMute=()=>{const next=!muted;setMuted(next);mutedRef.current=next;if(next){sound.current?.stop()}else{if(!sound.current)sound.current=makeSound();if(playing.current)sound.current?.start();else sound.current?.start()}};
+ const replay=()=>{stop();sound.current?.reset();player.current?.seekTo(0);player.current?.play();start()};
  return <section className="panel space-y-4">
-  <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">NEXUS em 30 segundos</h2><p className="small mt-1">Uma nova apresentação da plataforma, com animação e trilha instrumental opcional.</p></div><div className="flex items-center gap-2"><button type="button" className="secondary inline-flex items-center gap-2" onClick={toggleMute} aria-label={muted?'Ativar áudio':'Silenciar áudio'}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>} {muted?'Ativar som':'Som ligado'}</button><button type="button" className="secondary" onClick={()=>{if(expanded)stop();setExpanded(v=>!v)}}>{expanded?'Ocultar':'Mostrar vídeo'}</button></div></div>
-  {expanded&&<div className="overflow-hidden rounded-xl border border-[#315443] bg-[#08130f]"><Player ref={player} component={NexusIntro} compositionWidth={nexusVideo.width} compositionHeight={nexusVideo.height} durationInFrames={nexusVideo.durationInFrames} fps={nexusVideo.fps} controls autoPlay={false} loop={false} onPlay={start} onPause={stop} onEnded={stop} style={{width:'100%',aspectRatio:'16 / 9'}}/><div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#315443] bg-[#10251a] px-4 py-3"><span className="text-xs text-[#b5d0c1]">30 segundos · 5 cenas · áudio original opcional</span><button type="button" className="secondary inline-flex items-center gap-2" onClick={replay}><Play size={15}/>Reiniciar vídeo</button></div></div>}
+  <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">NEXUS em 30 segundos</h2><p className="small mt-1">Uma nova apresentação da plataforma, com trilha instrumental. Use o botão de som para controlar o áudio.</p></div><div className="flex items-center gap-2"><button type="button" className="secondary inline-flex items-center gap-2" onClick={toggleMute} aria-label={muted?'Ativar áudio':'Silenciar áudio'}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>} {muted?'Ativar som':'Som ligado'}</button><button type="button" className="secondary" onClick={()=>{if(expanded)stop();setExpanded(v=>!v)}}>{expanded?'Ocultar':'Mostrar vídeo'}</button></div></div>
+  {expanded&&<div className="overflow-hidden rounded-xl border border-[#315443] bg-[#08130f]"><Player ref={player} component={NexusIntro} compositionWidth={nexusVideo.width} compositionHeight={nexusVideo.height} durationInFrames={nexusVideo.durationInFrames} fps={nexusVideo.fps} controls autoPlay={false} loop={false} style={{width:'100%',aspectRatio:'16 / 9'}}/><div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#315443] bg-[#10251a] px-4 py-3"><span className="text-xs text-[#b5d0c1]">30 segundos · 5 cenas · áudio original opcional</span><button type="button" className="secondary inline-flex items-center gap-2" onClick={replay}><Play size={15}/>Reiniciar vídeo</button></div></div>}
  </section>;
 }
