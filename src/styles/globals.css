@@ -11,3 +11,41 @@ html[data-nexus-theme="blue"] .field:focus{outline-color:#60a5fa}
 html[data-nexus-theme="amber"] .field:focus{outline-color:#fbbf24}
 html[data-nexus-density="compact"] .panel{padding:14px!important}
 html[data-nexus-density="compact"] .nav-btn{padding-top:7px!important;padding-bottom:7px!important}
+
+
+/* Responsive layout shared by all Nexus modules. Desktop layout remains spacious. */
+html,body,#__next{min-width:0;max-width:100%}
+*,*::before,*::after{box-sizing:border-box}
+.panel,.field,main,section,article{min-width:0}
+.panel{overflow-wrap:anywhere}
+input,select,textarea{max-width:100%}
+img,video,canvas,svg{max-width:100%}
+table{border-collapse:collapse}
+@media(min-width:768px) and (max-width:1150px){
+ .panel{padding:16px}
+ .nav-btn{padding:10px}
+}
+@media(max-width:767px){
+ body{overflow-x:hidden}
+ .panel{padding:14px;border-radius:12px}
+ .small{line-height:1.45}
+ .nav-btn{min-height:44px}
+ .field{font-size:16px;min-height:44px}
+ .primary,.secondary{min-height:42px}
+ main{width:100%;max-width:100vw;overflow-x:hidden}
+ main>div{min-width:0}
+ main .panel{max-width:100%}
+ main .overflow-x-auto{max-width:100%;-webkit-overflow-scrolling:touch}
+ main table{font-size:12px}
+ main th,main td{white-space:normal;overflow-wrap:anywhere}
+ main .grid{min-width:0}
+ main .grid>*{min-width:0}
+ main input[type=file]{width:100%;max-width:100%;font-size:12px}
+ main .flex{min-width:0}
+ main h1,main h2,main h3{overflow-wrap:anywhere}
+ main button{max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:390px){
+ .panel{padding:11px}
+ main table{font-size:11px}
+}
