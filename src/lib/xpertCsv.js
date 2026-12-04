@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
 
 const clean = (v) => String(v ?? '').trim();
-const validBarcode = (v) => { const s=clean(v); return /^\\d{8,14}$/.test(s) ? s : ''; };
+const validBarcode = (v) => { const s=clean(v); return /^\d{8,14}$/.test(s) ? s : ''; };
 const numeric = (v) => {
   const s = clean(v).replace(/\s/g, '');
   if (!s) return null;
