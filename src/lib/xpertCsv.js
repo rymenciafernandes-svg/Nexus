@@ -40,7 +40,7 @@ export function parseXpertCsv(text) {
   let countingLayout = false;
   parsed.data.forEach((row, i) => {
     if (headerAt(row)) { columns = locate(row); countingLayout = columns.quantity !== undefined && columns.balance !== undefined && row.some(v=>/^qtde\s*$/i.test(clean(v))); headers++; return; }
-    if (columns && columns.category === undefined) {
+    if (columns && !countingLayout && columns.category === undefined) {
       const cells=row.map(clean).filter(Boolean);
       const marker=cells.find(v=>/^(?:categoria|grupo|subgrupo|departamento|seção|secao)\s*:/i.test(v));
       if(marker && cells.length<=3){currentCategory=marker.replace(/^[^:]+:\s*/,'').trim().slice(0,100);return;}
