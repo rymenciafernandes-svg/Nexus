@@ -13,6 +13,25 @@ const keys={code:['codigo','cod','codigoproduto','codproduto','sku'],name:['prod
 function parseCommercial(text){
  const rows=Papa.parse(text,{skipEmptyLines:'greedy'}).data;let head=-1,columns={};
  for(let i=0;i<Math.min(rows.length,100);i++){const row=rows[i];const found={};row.forEach((v,j)=>{const k=normalize(v);Object.entries(keys).forEach(([key,options])=>{if(options.includes(k)&&found[key]===undefined)found[key]=j})});if(found.code!==undefined&&found.name!==undefined&&(found.cost!==undefined||found.price!==undefined)){head=i;columns=found;break}}
+ if(head<0 && rows.some(row=>row.some(v=>normalize(v).includes('relatoriodemargemdelucrosobreprodutos')))){
+  const items=[],errors=[],seen=new Set();let category='';
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i],first=String(row[0]??'').trim();
+   if(/^grupo:$/i.test(first)){category=String(row.filter(v=>String(v??'').trim()).slice(-1)[0]||'').trim().slice(0,100);continue}
+   if(!/^\\d{1,60}$/.test(first)||String(row[1]??'').trim()!=='-')continue;
+   const populated=row.map((v,j)=>({value:String(v??'').trim(),index:j})).filter(x=>x.value);
+   const nameCell=populated.find(x=>x.index>1 && !/^-?\\d[\\d.,]*\\s*%?$/.test(x.value) && x.value!=='-');
+   if(!nameCell)continue;
+   const numericCells=populated.filter(x=>x.index>nameCell.index && /^-?\\d[\\d.,]*$/.test(x.value));
+   if(numericCells.length<3){errors.push('Linha '+(i+1)+': custos ou venda não identificados');continue}
+   const cost=number(numericCells[0].value),stock=number(numericCells[1].value),price=number(numericCells[2].value);
+   if([cost,stock,price].some(v=>v===null||!Number.isFinite(v)||v<0)){errors.push('Linha '+(i+1)+': valor inválido');continue}
+   if(seen.has(first)){errors.push('Linha '+(i+1)+': código duplicado '+first);continue}seen.add(first);
+   items.push({code:first,name:nameCell.value.slice(0,255),category,cost,price,stock});
+  }
+  if(!items.length)throw new Error('Nenhum produto válido encontrado no relatório de margem XPERT.');
+  return {items,errors,columns:{format:'xpert-margin-report'}};
+ }
  if(head<0)throw new Error('Cabeçalho comercial não encontrado. O CSV precisa de Código, Produto e Custo ou Preço de Venda.');
  const items=[],errors=[],seen=new Set();
  for(let i=head+1;i<rows.length;i++){const row=rows[i];if(row.some(v=>normalize(v)==='codigo')&&row.some(v=>normalize(v)==='produto'))continue;
