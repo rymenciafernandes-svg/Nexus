@@ -7,6 +7,9 @@ import { supabase } from '../../lib/supabase';
 export default function NexusStockImport({ companyId }) {
   const [report, setReport] = useState(null);
   const [query, setQuery] = useState('');
+  const [categoryFilter,setCategoryFilter]=useState('all');
+  const [countFilter,setCountFilter]=useState('all');
+  const [quantityEditor,setQuantityEditor]=useState(null);
   const [counted, setCounted] = useState({});
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
@@ -71,7 +74,7 @@ export default function NexusStockImport({ companyId }) {
         if(!data||data.length<500)break;
       }
       if(!rows.length)throw new Error('Esta conferência ainda não possui produtos salvos.');
-      setReport({items:rows.map(x=>({code:x.code,name:x.name,barcode:x.barcode||'',alternative_code:'',quantity:Number(x.expected_quantity)})),headers:1,errors:[]});
+      setCategoryFilter('all');setCountFilter('all');setQuantityEditor(null);setReport({items:rows.map(x=>({code:x.code,name:x.name,barcode:x.barcode||'',alternative_code:'',quantity:Number(x.expected_quantity)})),headers:1,errors:[]});
       setCounted(Object.fromEntries(rows.filter(x=>x.counted_quantity!==null).map(x=>[x.code,String(x.counted_quantity)])));
       setReportName(session.report_name);
       setFingerprint(session.report_fingerprint);
@@ -180,7 +183,7 @@ export default function NexusStockImport({ companyId }) {
       const raw = await file.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256',raw);
       const hash = [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-      setReport(result);setCounted({});setDraftNotice('');setRemoteMessage('');
+      setReport(result);setCounted({});setCategoryFilter('all');setCountFilter('all');setQuantityEditor(null);setDraftNotice('');setRemoteMessage('');
       setReportName(file.name);setFingerprint(hash);setRemoteSession(null);
     }
     catch (e) { setError(e.message); }
@@ -215,7 +218,15 @@ export default function NexusStockImport({ companyId }) {
       cameraBusyRef.current = false;
     }
   };
-  const filtered = (report?.items || []).filter(p => [p.code,p.barcode,p.alternative_code,p.name].some(v => String(v).toLowerCase().includes(query.toLowerCase())));
+  const categories=[...new Set((report?.items||[]).map(p=>p.category||'Sem categoria'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const filtered = (report?.items || []).filter(p =>
+    (categoryFilter==='all'||(p.category||'Sem categoria')===categoryFilter) &&
+    (countFilter==='all'||(countFilter==='pending'&&(counted[p.code]===undefined||counted[p.code]===''))||(countFilter==='counted'&&counted[p.code]!==undefined&&counted[p.code]!=='')||(countFilter==='divergent'&&counted[p.code]!==undefined&&counted[p.code]!==''&&Math.abs(Number(counted[p.code])-p.quantity)>0.00001)) &&
+    [p.code,p.barcode,p.alternative_code,p.name].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))
+  );
+  const setQuantity=(code,value)=>setCounted(old=>({...old,[code]:value===''?undefined:String(value)}));
+  const openQuantityEditor=p=>{if(remoteSession?.status==='closed')return;setQuantityEditor({code:p.code,name:p.name,value:counted[p.code]??''})};
+  const saveQuantityEditor=e=>{e.preventDefault();if(!quantityEditor)return;const value=Number(quantityEditor.value);if(quantityEditor.value===''||!Number.isFinite(value)||value<0){setError('Informe uma quantidade válida.');return;}setQuantity(quantityEditor.code,quantityEditor.value);setQuantityEditor(null);setError('')};
   const exportCounts = () => {
     if (!report) return;
     const escape = (v) => `"${String(v ?? '').replace(/"/g,'""')}"`;
@@ -264,10 +275,12 @@ export default function NexusStockImport({ companyId }) {
         <input aria-label="Pesquisar produto ou código de barras" placeholder="Código, barras ou descrição" value={query} onChange={e=>setQuery(e.target.value)} style={{padding:12,border:'1px solid #777',borderRadius:8,flex:'1 1 230px',color:'inherit',background:'transparent'}} />
         <button onClick={scanning?()=>{void stopCamera()}:startCamera} style={{padding:12,border:'1px solid #777',borderRadius:8}}>{scanning?'Fechar câmera':'Abrir câmera'}</button>
       </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-3"><label className="text-sm">Categoria<select className="field mt-1 w-full" value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="all">Todas as categorias</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label className="text-sm">Situação da contagem<select className="field mt-1 w-full" value={countFilter} onChange={e=>setCountFilter(e.target.value)}><option value="all">Todos os produtos</option><option value="pending">Pendentes</option><option value="counted">Contados</option><option value="divergent">Com divergência</option></select></label></div>
       <div id="nexus-stock-reader" style={{width:'100%',maxWidth:420,display:scanning?'block':'block'}} />
       {scanValue && <p>Último código lido: {scanValue}</p>}
-      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['Código','Produto','Código de barras','Saldo XPERT','Contagem','Diferença'].map(t=><th key={t} style={{textAlign:'left',padding:10,borderBottom:'1px solid #777'}}>{t}</th>)}</tr></thead>
-      <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} disabled={remoteSession?.status==='closed'} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td></tr>)}</tbody></table></div>
+      <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['Código','Produto','Código de barras','Saldo XPERT','Contagem','Diferença','Ações'].map(t=><th key={t} style={{textAlign:'left',padding:10,borderBottom:'1px solid #777'}}>{t}</th>)}</tr></thead>
+      <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} disabled={remoteSession?.status==='closed'} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td><td><button type="button" className="secondary !px-3 !py-2 text-xs" disabled={remoteSession?.status==='closed'} onClick={()=>openQuantityEditor(p)}>Informar quantidade</button></td></tr>)}</tbody></table></div>
+      {quantityEditor&&<div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4" role="presentation" onClick={()=>setQuantityEditor(null)}><form role="dialog" aria-modal="true" aria-label="Informar quantidade contada" className="panel w-full max-w-md space-y-4" onClick={e=>e.stopPropagation()} onSubmit={saveQuantityEditor}><h3 className="font-semibold text-lg">Contagem de produto</h3><p className="small">{quantityEditor.name}</p><label className="block text-sm">Quantidade encontrada<input autoFocus required type="number" min="0" step="0.001" className="field mt-2 w-full" value={quantityEditor.value} onChange={e=>setQuantityEditor(x=>({...x,value:e.target.value}))}/></label><div className="flex justify-end gap-2"><button type="button" className="secondary" onClick={()=>setQuantityEditor(null)}>Cancelar</button><button type="submit" className="primary">Confirmar</button></div></form></div>}
       {filtered.length>150 && <p>Mostrando 150 de {filtered.length} resultados. Use a busca para localizar o produto.</p>}
     </>}
   </section>;
