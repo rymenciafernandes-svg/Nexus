@@ -1,2 +1,13 @@
 @tailwind base;@tailwind components;@tailwind utilities;
 :root{color-scheme:dark}body{margin:0;background:#0c1212;color:#e6f0eb;font-family:Inter,ui-sans-serif,system-ui,sans-serif}button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.nav-btn{display:flex;gap:12px;align-items:center;width:100%;padding:12px 14px;border-radius:10px;color:#a9c0b7;text-align:left}.nav-btn:hover{background:#1c3028;color:white}.nav-active{background:#194633;color:#b2ffd7}.panel{background:#15231f;border:1px solid #2b4037;border-radius:16px;padding:22px}.field{background:#101a17;border:1px solid #3b5749;border-radius:9px;padding:11px;color:#e6f0eb;width:100%}.primary{background:#2aab71;color:#071a12;padding:10px 17px;border-radius:9px;font-weight:700}.secondary{border:1px solid #486758;padding:10px 17px;border-radius:9px}.small{font-size:13px;color:#a4b9af}
+/* Aparência global do Nexus: aplicada também fora da página Configurações */
+html[data-nexus-theme="blue"] .nav-active{background:#1e40af!important;color:#dbeafe!important}
+html[data-nexus-theme="amber"] .nav-active{background:#92400e!important;color:#fef3c7!important}
+html[data-nexus-theme="blue"] .primary{background:#3b82f6!important;color:#eff6ff!important}
+html[data-nexus-theme="amber"] .primary{background:#d4a63b!important;color:#1c1607!important}
+html[data-nexus-theme="blue"] .nav-btn:hover{background:#172d4e!important}
+html[data-nexus-theme="amber"] .nav-btn:hover{background:#3a2c18!important}
+html[data-nexus-theme="blue"] .field:focus{outline-color:#60a5fa}
+html[data-nexus-theme="amber"] .field:focus{outline-color:#fbbf24}
+html[data-nexus-density="compact"] .panel{padding:14px!important}
+html[data-nexus-density="compact"] .nav-btn{padding-top:7px!important;padding-bottom:7px!important}
