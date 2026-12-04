@@ -15,7 +15,9 @@
     "papaparse": "^5.4.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "html5-qrcode": "^2.3.8"
+    "html5-qrcode": "^2.3.8",
+    "remotion": "^4.0.400",
+    "@remotion/player": "^4.0.400"
   },
   "devDependencies": {
     "autoprefixer": "^10.4.20",
