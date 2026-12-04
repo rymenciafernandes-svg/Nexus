@@ -58,7 +58,7 @@ export function parseXpertCsv(text) {
       const quantity=numeric(clean(row[21]) || clean(row[19]) || clean(row[13]) || clean(row[24]));
       if(quantity===null || quantity<0){errors.push('Linha '+(i+1)+': quantidade inválida para '+code);return;}
       if(byCode.has(code)){errors.push('Linha '+(i+1)+': código duplicado '+code);return;}
-      byCode.set(code,{code,name,quantity,category:currentCategory,barcode:validBarcode(row[4]),alternative_code:'',cost:null,price:null,counted:null,difference:null});
+      byCode.set(code,{code,name,quantity,category:currentCategory,barcode:([4,3,1].map(j=>validBarcode(row[j])).find(Boolean)||''),alternative_code:'',cost:null,price:null,counted:null,difference:null});
       return;
     }
     const code = field(row, columns, 'code');
