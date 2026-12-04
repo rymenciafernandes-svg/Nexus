@@ -10,8 +10,30 @@ export default function NexusPoster({companyId}){
  const selected=products.find(p=>p.id===productId);
  const valid=price.trim()!==''&&Number.isFinite(Number(price))&&Number(price)>=0&&name.trim().length>0;
  const loadLogo=e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/')){setError('Selecione uma imagem válida.');return}if(file.size>2*1024*1024){setError('A imagem deve ter no máximo 2 MB.');return}setError('');const reader=new FileReader();reader.onload=()=>setLogo(String(reader.result||''));reader.readAsDataURL(file)};
- const print=()=>{if(!valid)return;window.print()};
- return <section className="space-y-5"><style>{`@media print{@page{size:A4 portrait;margin:0}body *{visibility:hidden!important}#nexus-poster-print,#nexus-poster-print *{visibility:visible!important}#nexus-poster-print{position:fixed!important;top:0!important;left:0!important;width:210mm!important;height:297mm!important;min-height:0!important;max-width:none!important;box-sizing:border-box!important;padding:15mm!important;margin:0!important;box-shadow:none!important;border-radius:0!important;display:flex!important;background:#fff!important;print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}#nexus-poster-print .poster-head{color:var(--poster-accent)!important}#nexus-poster-print .poster-price{color:#111!important}#nexus-poster-print .poster-name{color:#111!important}} `}</style>
+ const print=()=>{if(!valid)return;
+  const escapeHtml=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const image=showLogo&&logo&&/^data:image\/(png|jpeg|webp);base64,/.test(logo)?'<img class="logo" src="'+logo+'" alt="Logomarca"/>':'';
+  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>Cartaz de promoção</title><style>
+  @page{size:A4 portrait;margin:0}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;width:210mm;height:297mm;background:#fff}
+  body{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Arial,Helvetica,sans-serif}
+  .sheet{width:210mm;height:297mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8mm;padding:16mm;overflow:hidden;border:${showBorder?'1.2mm solid '+accent:'none'};background:#fff}
+  .logo{display:block;max-width:65%;max-height:45mm;object-fit:contain}
+  .head{font-size:${titleSize*1.65}px;color:${accent};font-weight:900;text-transform:uppercase;line-height:1.12;overflow-wrap:anywhere;margin:0}
+  .name{font-size:${nameSize*1.65}px;color:#111827;font-weight:800;text-transform:uppercase;line-height:1.15;overflow-wrap:anywhere;margin:0}
+  .price{font-size:${priceSize*1.65}px;color:#111827;font-weight:900;line-height:1.08;overflow-wrap:anywhere;margin:0}
+  @media print{html,body{width:210mm;height:297mm}.sheet{break-inside:avoid;page-break-inside:avoid}}
+  </style></head><body><main class="sheet">${image}<p class="head">${escapeHtml(headline||'PROMOÇÃO')}</p><p class="name">${escapeHtml(name||'NOME DO PRODUTO')}</p><p class="price">${escapeHtml(brl(Number(price)))}</p></main></body></html>`;
+  const frame=document.createElement('iframe');frame.setAttribute('title','Impressão do cartaz A4');frame.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none';document.body.appendChild(frame);
+  const doc=frame.contentDocument;doc.open();doc.write(html);doc.close();
+  const cleanup=()=>{setTimeout(()=>frame.remove(),1500)};
+  frame.contentWindow.addEventListener('afterprint',cleanup,{once:true});
+  const start=()=>{try{frame.contentWindow.focus();frame.contentWindow.print()}catch(e){setError('Não foi possível abrir a impressão: '+e.message);frame.remove()}};
+  if(image){const img=doc.querySelector('img');if(img&&!img.complete){img.addEventListener('load',start,{once:true});img.addEventListener('error',start,{once:true});return}}
+  setTimeout(start,100);
+ };
+ return <section className="space-y-5">
  <div className="panel"><h2 className="text-xl font-semibold">Gerador de Cartazes</h2><p className="small mt-2">Personalize o cartaz em A4 e veja as alterações imediatamente. Os preços informados não modificam o estoque nem o setor Comercial.</p></div>
  {error&&<p role="alert" className="text-red-300">{error}</p>}
  <div className="grid lg:grid-cols-2 gap-4 items-start"><div className="panel space-y-3"><h3 className="font-semibold">Montar cartaz de promoção</h3>
@@ -37,7 +59,7 @@ export default function NexusPoster({companyId}){
  {selected&&<p className="small">Produto do estoque: {selected.code}. O preço promocional não é salvo no cadastro.</p>}
  </div>
  <div className="panel space-y-3 lg:sticky lg:top-4"><h3 className="font-semibold">Pré-visualização automática A4</h3><div className="mx-auto w-full max-w-[480px]">
- <div id="nexus-poster-print" style={{'--poster-accent':accent,border:showBorder?'4px solid '+accent:'4px solid transparent',aspectRatio:'210 / 297'}} className="bg-white text-slate-900 flex flex-col items-center justify-center text-center gap-6 p-6 sm:p-8 overflow-hidden">
+ <div id="nexus-poster-print" style={{'--poster-accent':accent,border:showBorder?'4px solid '+accent:'4px solid transparent',aspectRatio:'210 / 297',containerType:'inline-size'}} className="bg-white text-slate-900 flex flex-col items-center justify-center text-center gap-6 p-6 sm:p-8 overflow-hidden">
  {showLogo&&logo&&<img src={logo} alt="Logomarca do cartaz" className="w-auto max-w-[65%] max-h-[20%] object-contain shrink-0"/>}
  <p className="poster-head font-black uppercase break-words max-w-full leading-tight" style={{fontSize:'clamp(12px, '+(titleSize/480*100)+'cqw, '+titleSize+'px)',color:accent}}>{headline||'PROMOÇÃO'}</p>
  <p className="poster-name font-bold uppercase break-words max-w-full leading-tight text-slate-900" style={{fontSize:'clamp(12px, '+(nameSize/480*100)+'cqw, '+nameSize+'px)'}}>{name||'NOME DO PRODUTO'}</p>
