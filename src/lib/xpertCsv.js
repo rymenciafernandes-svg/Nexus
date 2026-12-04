@@ -10,7 +10,7 @@ const numeric = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 const headerAt = (row) => row.findIndex((v) => /^c[oó]digo$/i.test(clean(v))) >= 0 && row.some((v) => /^produto$/i.test(clean(v)));
-const field = (row, columns, key) => clean(row[columns[key]]);
+const field = (row, columns, key) => columns[key] === undefined ? '' : clean(row[columns[key]]);
 const locate = (row) => {
   const cols = {};
   row.forEach((v, i) => {
@@ -23,7 +23,8 @@ const locate = (row) => {
     const normalized = x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[_-]/g,'');
     if (['custo','custounitario','precocusto','precocompra','valorcusto','vlcusto','vlrcusto'].includes(normalized)) cols.cost = i;
     if (['preco','precovenda','precodevenda','valorvenda','vlvenda','vlrvenda','vendavarejo'].includes(normalized)) cols.price = i;
-    if (x === 'quantidade') cols.quantity = i;
+    if (x === 'quantidade' || x === 'qtde') cols.quantity = i;
+    if (x === 'saldo') cols.balance = i;
     if (x === 'contagem') cols.counted = i;
     if (x === 'diferença' || x === 'diferenca') cols.difference = i;
   });
@@ -36,14 +37,29 @@ export function parseXpertCsv(text) {
   let columns = null;
   let headers = 0;
   let currentCategory = '';
+  let countingLayout = false;
   parsed.data.forEach((row, i) => {
-    if (headerAt(row)) { columns = locate(row); headers++; return; }
+    if (headerAt(row)) { columns = locate(row); countingLayout = columns.quantity !== undefined && columns.balance !== undefined && row.some(v=>/^qtde\s*$/i.test(clean(v))); headers++; return; }
     if (columns && columns.category === undefined) {
       const cells=row.map(clean).filter(Boolean);
       const marker=cells.find(v=>/^(?:categoria|grupo|subgrupo|departamento|seção|secao)\s*:/i.test(v));
       if(marker && cells.length<=3){currentCategory=marker.replace(/^[^:]+:\s*/,'').trim().slice(0,100);return;}
     }
     if (!columns) return;
+    if (countingLayout) {
+      const marker=clean(row[0]).toLowerCase();
+      if(marker==='grupo:' && clean(row[5])) { currentCategory=clean(row[5]).slice(0,100); return; }
+      if(/^empresa:|^sub-grupo:|^artigo:/.test(marker)) return;
+      const code=clean(row[0]);
+      if(!/^\d{1,60}$/.test(code)) return;
+      const name=clean(row[9]) || clean(row[3]);
+      if(!name) return;
+      const quantity=numeric(clean(row[21]) || clean(row[13]) || clean(row[24]));
+      if(quantity===null || quantity<0){errors.push('Linha '+(i+1)+': quantidade inválida para '+code);return;}
+      if(byCode.has(code)){errors.push('Linha '+(i+1)+': código duplicado '+code);return;}
+      byCode.set(code,{code,name,quantity,category:currentCategory,barcode:clean(row[4]),alternative_code:'',cost:null,price:null,counted:null,difference:null});
+      return;
+    }
     const code = field(row, columns, 'code');
     const name = field(row, columns, 'name').replace(/\.{5,}.*/, '').trim();
     if (!code || !name || /^total|^empresa:/i.test(name)) return;
