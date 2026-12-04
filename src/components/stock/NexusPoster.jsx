@@ -26,7 +26,7 @@ export default function NexusPoster({companyId}){
   html,body{margin:0;padding:0;width:210mm;height:297mm;background:#fff}
   body{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Arial,Helvetica,sans-serif}
   .sheet{position:relative;width:210mm;height:297mm;overflow:hidden;border:${showBorder?'1.2mm solid '+accent:'none'};background:#fff}
-  .placed{position:absolute;transform:translate(-50%,-50%);width:90%;text-align:center} .placed.logo-wrap{width:auto;max-width:90%} .logo{display:block;width:${logoScale*1.85}mm;max-width:180mm;max-height:65mm;object-fit:contain}
+  .placed{position:absolute;transform:translate(-50%,-50%);width:90%;text-align:center} .placed.logo-wrap{width:90%;max-width:90%;display:flex;justify-content:center;align-items:center} .logo{display:block;width:${logoScale/90*100}%;height:auto;max-width:100%;max-height:65mm;object-fit:contain}
   .head{font-size:${titleSize*1.65}px;color:${accent};font-weight:900;text-transform:uppercase;line-height:1.12;overflow-wrap:anywhere;margin:0}
   .name{font-size:${nameSize*1.65}px;color:#111827;font-weight:800;text-transform:uppercase;line-height:1.15;overflow-wrap:anywhere;margin:0}
   .price{font-size:${priceSize*1.65}px;color:#111827;font-weight:900;line-height:1.08;overflow-wrap:anywhere;margin:0}
@@ -69,10 +69,10 @@ export default function NexusPoster({companyId}){
  <div className="panel space-y-3 lg:sticky lg:top-4"><h3 className="font-semibold">Pré-visualização automática A4</h3><div className="mx-auto w-full max-w-[480px]">
  <div id="nexus-poster-print" style={{border:showBorder?'4px solid '+accent:'4px solid transparent',aspectRatio:'210 / 297',containerType:'inline-size',position:'relative',touchAction:'none'}} className="bg-white text-slate-900 overflow-hidden">
  {[
-  ...(showLogo&&logo?[{key:'logo',content:<img src={logo} alt="Logomarca do cartaz" draggable={false} style={{width:logoScale+'cqw',maxWidth:'100%',maxHeight:'24cqw',objectFit:'contain',pointerEvents:'none'}}/>}]:[]),
+  ...(showLogo&&logo?[{key:'logo',content:<img src={logo} alt="Logomarca do cartaz" draggable={false} style={{width:(logoScale/90*100)+'%',height:'auto',maxWidth:'100%',maxHeight:'65cqw',objectFit:'contain',pointerEvents:'none'}}/>}]:[]),
   {key:'head',content:<span className="font-black uppercase leading-tight" style={{fontSize:(titleSize/480*100)+'cqw',color:accent,overflowWrap:'anywhere'}}>{headline||'PROMOÇÃO'}</span>},
   {key:'name',content:<span className="font-bold uppercase leading-tight" style={{fontSize:(nameSize/480*100)+'cqw',overflowWrap:'anywhere'}}>{name||'NOME DO PRODUTO'}</span>},
   {key:'price',content:<span className="font-black leading-none" style={{fontSize:(priceSize/480*100)+'cqw',overflowWrap:'anywhere'}}>{valid?brl(Number(price)):'R$ 0,00'}</span>}
- ].map(item=><div key={item.key} onPointerDown={e=>startDrag(e,item.key)} onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{position:'absolute',left:positions[item.key].x+'%',top:positions[item.key].y+'%',transform:'translate(-50%,-50%)',width:item.key==='logo'?'auto':'90%',maxWidth:'90%',textAlign:'center',cursor:'grab',userSelect:'none',touchAction:'none',outline:selectedElement===item.key?'1px dashed #94a3b8':'none',padding:'4px'}}>{item.content}</div>)}
+ ].map(item=><div key={item.key} onPointerDown={e=>startDrag(e,item.key)} onPointerMove={onDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{position:'absolute',left:positions[item.key].x+'%',top:positions[item.key].y+'%',transform:'translate(-50%,-50%)',width:'90%',maxWidth:'90%',textAlign:'center',cursor:'grab',userSelect:'none',touchAction:'none',outline:selectedElement===item.key?'1px dashed #94a3b8':'none',padding:'4px'}}>{item.content}</div>)}
  </div></div><p className="small">Arraste a logomarca, o título, o produto ou o preço para posicioná-los. O PDF mantém as posições. Na impressão, escolha papel A4 e desative cabeçalhos e rodapés do navegador.</p></div></div></section>;
 }
