@@ -63,3 +63,12 @@ test('Barras invisíveis preservam rolagem independente',()=>{
  assert.match(home,/scrollbar-width: none/);
  assert.match(home,/md:overflow-y-auto/);
 });
+
+test('Contagem e publicação XPERT têm entradas distintas e retomada pelo painel',()=>{
+ const stock=read('src/components/stock/NexusStockImport.jsx');
+ assert.match(home,/\['stock','Contagem de Estoque'/);
+ assert.match(home,/\['stock-import','Importar Relatórios XPERT'/);
+ assert.match(home,/setResumeRequest\(n=>n\+1\);navigate\('stock'\)/);
+ assert.match(stock,/eq\('company_id',companyId\)\.eq\('status','draft'\)\.order\('updated_at',\{ascending:false\}\)/);
+ assert.match(stock,/eq\('company_id',companyId\)\.eq\('report_group_id',group.id\)/);
+});

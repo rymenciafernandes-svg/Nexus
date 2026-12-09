@@ -4,7 +4,7 @@ import { readXpertFile } from '../../lib/xpertCsv';
 import { supabase } from '../../lib/supabase';
 
 /** Conferência XPERT: importação local, salvamento explícito e recuperação no Supabase. Não altera saldos. */
-export default function NexusStockImport({ companyId }) {
+export default function NexusStockImport({ companyId, mode, resumeRequest, onNavigate, visible }) {
   const [report, setReport] = useState(null);
   const [query, setQuery] = useState('');
   const [categoryFilter,setCategoryFilter]=useState('all');
@@ -24,7 +24,10 @@ export default function NexusStockImport({ companyId }) {
   const [remoteMessage, setRemoteMessage] = useState('');
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [history, setHistory] = useState([]);
-  const [currentReport,setCurrentReport]=useState(null);
+  const [sector,setSector]=useState('');
+  const [choosing,setChoosing]=useState(false);
+  const lastResume=useRef(0);
+  const importing=mode==='import';
   const [publishing,setPublishing]=useState(false);
   const [groups,setGroups]=useState([]);
   const [groupName,setGroupName]=useState('Posto');
@@ -33,12 +36,6 @@ export default function NexusStockImport({ companyId }) {
     if(e)setError(e.message);else setGroups(data||[]);
   };
   useEffect(()=>{if(companyId)void refreshGroups();},[companyId]);
-  const refreshCurrent=async()=>{
-    if(!companyId)return;
-    const {data,error:e}=await supabase.from('nexus_stock_report_current').select('report_name,product_count,updated_at').eq('company_id',companyId).maybeSingle();
-    if(e)setError('Relatório atual: '+e.message);else setCurrentReport(data);
-  };
-  useEffect(()=>{void refreshCurrent();},[companyId]);
   const publishReport=async()=>{
     if(publishing||!companyId||!report)return;
     const name=(groupName||'').trim();
@@ -55,11 +52,11 @@ export default function NexusStockImport({ companyId }) {
   };
   const fetchHistory = async () => {
     if (!companyId || !supabase) return;
-    const {data,error:err}=await supabase.from('nexus_count_sessions').select('id,report_name,status,created_at').eq('company_id',companyId).order('created_at',{ascending:false}).limit(20);
+    const {data,error:err}=await supabase.from('nexus_count_sessions').select('id,report_name,status,created_at').eq('company_id',companyId).order('updated_at',{ascending:false}).order('id').limit(20);
     if(err) {setError('Histórico: '+err.message);return;}
     setHistory(data||[]);
   };
-  useEffect(()=>{void fetchHistory();},[companyId]);
+  useEffect(()=>{if(!importing&&visible)void fetchHistory();},[companyId,importing,visible]);
   const openSession = async (id) => {
     if (!supabase || !companyId) return;
     setLoadingRemote(true);setError('');setRemoteMessage('');
@@ -74,7 +71,7 @@ export default function NexusStockImport({ companyId }) {
         if(!data||data.length<500)break;
       }
       if(!rows.length)throw new Error('Esta conferência ainda não possui produtos salvos.');
-      setCategoryFilter('all');setCountFilter('all');setQuantityEditor(null);setReport({items:rows.map(x=>({code:x.code,name:x.name,barcode:x.barcode||'',alternative_code:'',quantity:Number(x.expected_quantity)})),headers:1,errors:[]});
+      setChoosing(false);setQuery('');setScanValue('');setCategoryFilter('all');setCountFilter('all');setQuantityEditor(null);setReport({items:rows.map(x=>({code:x.code,name:x.name,barcode:x.barcode||'',alternative_code:'',quantity:Number(x.expected_quantity)})),headers:1,errors:[]});
       setCounted(Object.fromEntries(rows.filter(x=>x.counted_quantity!==null).map(x=>[x.code,String(x.counted_quantity)])));
       setReportName(session.report_name);
       setFingerprint(session.report_fingerprint);
@@ -83,6 +80,42 @@ export default function NexusStockImport({ companyId }) {
     }catch(e){setError(e.message||'Falha ao abrir conferência.');}
     finally{setLoadingRemote(false);}
   };
+  useEffect(()=>{
+    if(importing||!visible||!resumeRequest||lastResume.current===resumeRequest)return;
+    lastResume.current=resumeRequest;
+    void (async()=>{
+      setLoadingRemote(true);
+      try {
+        const {data,error}=await supabase.from('nexus_count_sessions').select('id').eq('company_id',companyId).eq('status','draft').order('updated_at',{ascending:false}).order('id').limit(1).maybeSingle();
+        if(error)throw error;
+        if(data)await openSession(data.id);
+        else setRemoteMessage('Nenhuma contagem em andamento. Escolha um setor para começar.');
+      }catch(e){setError(e.message)}
+      finally{setLoadingRemote(false)}
+    })();
+  },[companyId,importing,resumeRequest,visible]);
+
+  async function startFromSector(){
+    if(!sector||loadingRemote||saving)return;
+    const group=groups.find(g=>g.id===sector);
+    if(!group)return;
+    setLoadingRemote(true);setError('');
+    try {
+      const items=[];
+      for(let from=0;;from+=500){
+        const {data,error}=await supabase.from('nexus_stock_items').select('code,name,category,barcode,quantity').eq('company_id',companyId).eq('report_group_id',group.id).eq('active',true).order('code').order('id').range(from,from+499);
+        if(error)throw error;
+        items.push(...data);
+        if(data.length<500)break;
+      }
+      if(!items.length)throw Error('Este setor está sem produtos ativos. Atualize o relatório XPERT.');
+      setReport({items:items.map(p=>({...p,quantity:Number(p.quantity)})),headers:0,errors:[]});
+      setFingerprint(crypto.randomUUID());setReportName(group.name+' · '+(group.report_name||'Relatório XPERT'));
+      setRemoteSession(null);setCounted({});setQuery('');setScanValue('');setQuantityEditor(null);setCategoryFilter('all');setCountFilter('all');setDraftNotice('');setChoosing(false);
+      setRemoteMessage('Contagem iniciada com o relatório salvo de '+group.name+'.');
+    }catch(e){setError(e.message)}
+    finally{setLoadingRemote(false)}
+  }
   const saveRemote = async () => {
     if(!report||!companyId||!supabase||saving)return;
     if(remoteSession?.status==='closed'){setError('Conferência encerrada: não pode ser editada.');return;}
@@ -120,6 +153,7 @@ export default function NexusStockImport({ companyId }) {
         const failed=results.find(x=>x.error||!x.data?.length);
         if(failed)throw new Error(failed.error?.message||'Uma contagem não pôde ser atualizada.');
       }
+      await supabase.from('nexus_count_sessions').update({updated_at:new Date().toISOString()}).eq('id',session.id).eq('company_id',companyId).eq('status','draft');
       setRemoteSession(session);
       setRemoteMessage('Conferência salva no Supabase: '+changes.length+' produtos contados.');
       await fetchHistory();
@@ -184,10 +218,11 @@ export default function NexusStockImport({ companyId }) {
       const digest = await crypto.subtle.digest('SHA-256',raw);
       const hash = [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
       setReport(result);setCounted({});setCategoryFilter('all');setCountFilter('all');setQuantityEditor(null);setDraftNotice('');setRemoteMessage('');
-      setReportName(file.name);setFingerprint(hash);setRemoteSession(null);
+      setReportName(file.name);setFingerprint(hash);setRemoteSession(null);setChoosing(false);setQuery('');
     }
     catch (e) { setError(e.message); }
   };
+  useEffect(()=>{if(!visible&&scannerRef.current)void stopCamera();},[visible]);
   const startCamera = async () => {
     if (cameraBusyRef.current || scanning) return;
     setError('');
@@ -236,8 +271,12 @@ export default function NexusStockImport({ companyId }) {
     const a = document.createElement('a'); a.href=url; a.download='nexus-contagem.csv'; a.click(); URL.revokeObjectURL(url);
   };
   return <section className="nexus-stock-mobile" style={{color:'inherit',maxWidth:1150,margin:'auto',minWidth:0}}>
-    <h2 style={{fontSize:24,fontWeight:700}}>Controle de Estoque — Importação XPERT</h2>
-    <p>Importe o relatório XPERT, conte os produtos e salve a conferência no Supabase. O saldo oficial de estoque não é alterado.</p>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-2xl font-bold">{importing?'Importar Relatórios XPERT':'Contagem de Estoque'}</h2>
+      <button className="secondary" onClick={()=>onNavigate(importing?'stock':'stock-import')}>{importing?'Ir para contagem':'Importar relatório XPERT'}</button>
+    </div>
+    {importing ? <>
+      <label className="stock-file-picker" style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
     <div className="panel" style={{marginTop:16,padding:16}}>
       <h3 style={{fontWeight:700}}>Relatórios por setor</h3>
       <p style={{fontSize:12,opacity:.8}}>Você pode manter Posto e Conveniência ao mesmo tempo. Um novo arquivo substitui apenas os produtos do setor escolhido. Os demais permanecem salvos.</p>
@@ -251,18 +290,28 @@ export default function NexusStockImport({ companyId }) {
       <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
       <div style={{marginTop:12}}>{groups.length?groups.map(g=><p key={g.id}>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p>):<p>Nenhum setor cadastrado.</p>}</div>
     </div>
-    <div className="stock-file-actions" style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
+    </> : <>
+      <div className="panel mb-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><strong>{report?reportName:'Contagens em andamento'}</strong><button type="button" className="primary" disabled={loadingRemote||saving} onClick={()=>setChoosing(v=>!v)}>Nova contagem</button></div>
+        {loadingRemote&&<p role="status">Carregando contagem…</p>}
+        {!report&&history.filter(x=>x.status==='draft').map(x=><button key={x.id} className="secondary block w-full text-left" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)}>{x.report_name} · Continuar</button>)}
+        {!report&&!loadingRemote&&!history.some(x=>x.status==='draft')&&<p className="small">Nenhuma contagem em andamento.</p>}
+        {choosing&&<div className="space-y-2"><label>Setor<select className="field" value={sector} onChange={e=>setSector(e.target.value)}><option value="">Selecione um setor</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><button className="secondary" disabled={!sector||loadingRemote||saving} onClick={()=>{if(!report||confirm('Abrir outra contagem? Salve as alterações atuais antes de trocar.'))void startFromSector()}}>Usar relatório salvo</button><details><summary>Usar outro CSV nesta contagem</summary>
       <label className="stock-file-picker" style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
+        </details></div>}
+      </div>
+    <div className="stock-file-actions" style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
       <button onClick={saveRemote} disabled={!report||saving||loadingRemote||remoteSession?.status==='closed'} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
       {remoteSession?.status==='draft'&&<button onClick={closeRemote} disabled={saving} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Encerrar conferência</button>}
       <button onClick={exportCounts} disabled={!report} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Exportar contagem</button>
     </div>
+    </>}
     {error && <p role="alert" style={{color:'#ef4444'}}>{error}</p>}
     {remoteMessage&&<p role="status" style={{color:'#8ad9b1'}}>{remoteMessage}</p>}
-    {remoteSession&&<p style={{fontSize:12}}>Situação no Supabase: <strong>{remoteSession.status==='closed'?'Encerrada':'Em andamento'}</strong></p>}
-    <details style={{margin:'12px 0'}}><summary>Histórico de conferências no Supabase ({history.length})</summary>{history.length===0?<p>Nenhuma conferência salva.</p>:<ul>{history.map(x=><li key={x.id} style={{padding:6}}><button type="button" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)} style={{textDecoration:'underline'}}>{x.report_name} — {new Date(x.created_at).toLocaleString('pt-BR')} — {x.status==='closed'?'Encerrada':'Em andamento'}</button></li>)}</ul>}</details>
+    {!importing&&remoteSession&&<p style={{fontSize:12}}>Situação no Supabase: <strong>{remoteSession.status==='closed'?'Encerrada':'Em andamento'}</strong></p>}
+    {!importing&&<details style={{margin:'12px 0'}}><summary>Histórico de conferências no Supabase ({history.length})</summary>{history.length===0?<p>Nenhuma conferência salva.</p>:<ul>{history.map(x=><li key={x.id} style={{padding:6}}><button type="button" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)} style={{textDecoration:'underline'}}>{x.report_name} — {new Date(x.created_at).toLocaleString('pt-BR')} — {x.status==='closed'?'Encerrada':'Em andamento'}</button></li>)}</ul>}</details>}
     {draftNotice && <p role="status" style={{color:'#8ad9b1'}}>{draftNotice}</p>}
-    {report && <>
+    {!importing && report && <>
       <p><strong>{report.items.length}</strong> produtos reconhecidos • {report.headers} cabeçalhos • {report.errors.length} avisos</p>
       <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'12px 0'}}>
         <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Contados: <strong>{countedItems.length}</strong> / {report.items.length}</div>
