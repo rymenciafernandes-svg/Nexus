@@ -32,23 +32,33 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
   const importing=mode==='import';
   const [publishing,setPublishing]=useState(false);
   const [groups,setGroups]=useState([]);
-  const [groupName,setGroupName]=useState('Posto');
+  const [targetGroup,setTargetGroup]=useState('');
+  const [newGroupName,setNewGroupName]=useState('');
   const refreshGroups=async()=>{
     const {data,error:e}=await supabase.from('nexus_stock_report_groups').select('id,name,report_name,updated_at').eq('company_id',companyId).order('name');
     if(e)setError(e.message);else setGroups(data||[]);
   };
-  useEffect(()=>{if(companyId)void refreshGroups();},[companyId]);
+  useEffect(()=>{if(companyId&&visible)void refreshGroups();},[companyId,visible]);
   const publishReport=async()=>{
     if(publishing||!companyId||!report)return;
-    const name=(groupName||'').trim();
-    if(name.length<2||name.length>80){setError('Informe um setor com 2 a 80 caracteres.');return;}
-    if(!window.confirm('Publicar '+report.items.length+' produtos no setor '+name+'? Apenas o relatório deste setor será atualizado.'))return;
+    const creating=targetGroup==='new';
+    const target=groups.find(group=>group.id===targetGroup);
+    const name=creating?newGroupName.trim():target?.name;
+    if(!name||name.length<2||name.length>80){setError('Selecione um setor ou informe um nome com 2 a 80 caracteres.');return;}
+    if(creating&&groups.some(group=>group.name.trim().toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR'))){
+      setError('Esse setor já existe. Selecione-o na lista para substituir seu CSV.');return;
+    }
+    if(!report.items.length){setError('O CSV precisa conter pelo menos um produto.');return;}
+    const action=creating?'Criar o setor '+name:'Substituir o relatório do setor '+name;
+    if(!window.confirm(action+' com '+report.items.length+' produtos?'))return;
     setPublishing(true);setError('');setRemoteMessage('');
     try{
       const products=report.items.map(p=>({code:String(p.code),name:String(p.name),quantity:Number(p.quantity),category:p.category||'',barcode:p.barcode||''}));
       const {data,error:e}=await supabase.rpc('nexus_publish_stock_group',{p_company:companyId,p_group_name:name,p_report_name:reportName||'Relatório XPERT',p_products:products});
       if(e)throw e;
       await refreshGroups();
+      if(creating){setTargetGroup('');setNewGroupName('');}
+      setReport(null);setReportName('');
       setRemoteMessage(data+' produtos publicados no setor '+name+'. Outros setores foram preservados.');
     }catch(e){setError('Publicação do relatório: '+e.message)}finally{setPublishing(false)}
   };
@@ -304,14 +314,22 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
       <h3 style={{fontWeight:700}}>Relatórios por setor</h3>
       <p style={{fontSize:12,opacity:.8}}>Você pode manter Posto e Conveniência ao mesmo tempo. Um novo arquivo substitui apenas os produtos do setor escolhido. Os demais permanecem salvos.</p>
       <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:12}}>
-        <label>Setor do relatório<input className="field" list="nexus-report-groups" value={groupName} onChange={e=>setGroupName(e.target.value)} maxLength={80} placeholder="Ex.: Posto ou Conveniência" /></label>
-        <datalist id="nexus-report-groups">{groups.map(g=><option key={g.id} value={g.name}/>)}</datalist>
+        <label className="block w-full sm:max-w-sm">Setor do relatório
+          <select aria-label="Setor do relatório" className="field mt-1" value={targetGroup} disabled={publishing} onChange={e=>{setTargetGroup(e.target.value);setError('')}}>
+            <option value="">Selecione um setor</option>
+            <option value="new">Criar novo setor</option>
+            {groups.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
+          </select>
+        </label>
+        {targetGroup==='new'&&<label className="block w-full sm:max-w-sm">Nome do novo setor
+          <input className="field mt-1" placeholder="Ex.: Gasolina ou Conveniência" maxLength={80} value={newGroupName} disabled={publishing} onChange={e=>setNewGroupName(e.target.value)}/>
+        </label>}
       </div>
       <p style={{fontSize:12,opacity:.8,marginTop:8}}>O Nexus identifica automaticamente as categorias presentes no CSV. Se o arquivo não trouxer essa informação, as categorias já salvas serão preservadas.</p>
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Códigos de barras presentes no arquivo: {report.items.filter(x=>x.barcode).length} de {report.items.length}. Se o XPERT não os exportar, o Nexus não poderá preenchê-los automaticamente.</p>}
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Categorias identificadas no arquivo: {[...new Set(report.items.map(x=>x.category).filter(Boolean))].join(', ')||'Nenhuma — o arquivo não informa categorias.'}</p>}
-      <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
-      <div style={{marginTop:12}}>{groups.length?groups.map(g=><div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#294236] py-3" key={g.id}><p>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p><button type="button" className="secondary" disabled={publishing} onClick={()=>{setGroupName(g.name);setReport(null);setReportName('');reportPicker.current?.click()}}>Substituir CSV</button></div>):<p>Nenhum setor cadastrado.</p>}</div>
+      <button className="primary" style={{marginTop:12}} disabled={!report?.items.length||!targetGroup||publishing||(targetGroup==='new'&&newGroupName.trim().length<2)} onClick={publishReport}>{publishing?'Publicando...':targetGroup==='new'?'Criar setor e importar CSV':'Publicar CSV no setor'}</button>
+      <div style={{marginTop:12}}>{groups.length?groups.map(g=><div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#294236] py-3" key={g.id}><p>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p><button type="button" className="secondary" disabled={publishing} onClick={()=>{setTargetGroup(g.id);setReport(null);setReportName('');reportPicker.current?.click()}}>Substituir CSV</button></div>):<p>Nenhum setor cadastrado.</p>}</div>
     </div>
     </> : <>
       <div className="panel mb-4 space-y-3">
