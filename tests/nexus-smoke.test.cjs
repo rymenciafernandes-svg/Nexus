@@ -28,7 +28,7 @@ test('Notificações não fazem envio externo',()=>{
 });
 test('Cartaz não atualiza preços no banco',()=>{
  assert.doesNotMatch(poster,/\.update\(|\.insert\(|\.upsert\(|\.rpc\(/);
- assert.match(poster,/window\.print\(\)/);
+ assert.match(poster,/frame\.contentWindow\.print\(\)/);
 });
 test('Preferências de aparência são locais',()=>{
  assert.match(settings,/localStorage\.setItem/);

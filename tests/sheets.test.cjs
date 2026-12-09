@@ -1,0 +1,3 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+test('CSV preserva separadores dentro de aspas e valores vazios',async()=>{const {parseCsv}=await import('../src/lib/officeSheets.mjs');const s=parseCsv('A;B;C\n"x;y";;4');assert.equal(s.cells.A2,'x;y');assert.equal(s.cells.C2,'4');assert.equal(s.colCount,3)});
+test('Planilha sinaliza ciclos e divisão por zero e calcula intervalos',async()=>{const {sheetEvaluator}=await import('../src/lib/officeSheets.mjs');const v=sheetEvaluator({A1:'2',A2:'3',A3:'=SUM(A1:A2)',B1:'=B1+1',C1:'=A1/0'});assert.equal(v('A3'),5);assert.equal(v('B1'),'#CICLO');assert.equal(v('C1'),'#DIV/0')});

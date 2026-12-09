@@ -9,14 +9,15 @@
     "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
+    "@remotion/player": "^4.0.400",
     "@supabase/supabase-js": "^2.49.0",
+    "fflate": "0.8.4",
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.468.0",
     "next": "^14.2.0",
     "papaparse": "^5.4.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "html5-qrcode": "^2.3.8",
-    "@remotion/player": "^4.0.400",
     "remotion": "^4.0.400"
   },
   "devDependencies": {
