@@ -51,14 +51,14 @@ export default function NexusPoster({companyId}){
  <label className="block text-sm">Título do cartaz<input className="field mt-1" maxLength={50} value={headline} onChange={e=>setHeadline(e.target.value)}/></label>
  <label className="block text-sm">Nome no cartaz<input className="field mt-1" maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label>
  <label className="block text-sm">Preço promocional (R$)<input className="field mt-1" type="number" min="0" step="0.01" value={price} onChange={e=>setPrice(e.target.value)}/></label>
- <div className="border-t border-[#355044] pt-4 space-y-3"><h3 className="font-semibold">Personalização do cartaz</h3>
+ <div className="border-t border-[var(--nx-outline)] pt-4 space-y-3"><h3 className="font-semibold">Personalização do cartaz</h3>
  <label className="block text-sm">Logomarca BR Mania (PNG, JPG ou WebP até 2 MB)<input className="field mt-1" type="file" accept="image/png,image/jpeg,image/webp" onChange={loadLogo}/></label>
  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showLogo} onChange={e=>setShowLogo(e.target.checked)}/> Exibir logomarca no cartaz</label>
  {logo&&<button type="button" className="secondary text-sm" onClick={()=>setLogo('')}>Remover logomarca</button>}
- <label className="block text-sm">Tamanho da logomarca: {logoScale}%<input className="w-full accent-emerald-500" type="range" min="10" max="90" value={logoScale} onChange={e=>setLogoScale(Number(e.target.value))}/></label>
- <label className="block text-sm">Tamanho do título: {titleSize}px<input className="w-full accent-emerald-500" type="range" min="18" max="64" value={titleSize} onChange={e=>setTitleSize(Number(e.target.value))}/></label>
- <label className="block text-sm">Tamanho do nome: {nameSize}px<input className="w-full accent-emerald-500" type="range" min="16" max="58" value={nameSize} onChange={e=>setNameSize(Number(e.target.value))}/></label>
- <label className="block text-sm">Tamanho do preço: {priceSize}px<input className="w-full accent-emerald-500" type="range" min="32" max="112" value={priceSize} onChange={e=>setPriceSize(Number(e.target.value))}/></label>
+ <label className="block text-sm">Tamanho da logomarca: {logoScale}%<input className="w-full accent-nexus-500" type="range" min="10" max="90" value={logoScale} onChange={e=>setLogoScale(Number(e.target.value))}/></label>
+ <label className="block text-sm">Tamanho do título: {titleSize}px<input className="w-full accent-nexus-500" type="range" min="18" max="64" value={titleSize} onChange={e=>setTitleSize(Number(e.target.value))}/></label>
+ <label className="block text-sm">Tamanho do nome: {nameSize}px<input className="w-full accent-nexus-500" type="range" min="16" max="58" value={nameSize} onChange={e=>setNameSize(Number(e.target.value))}/></label>
+ <label className="block text-sm">Tamanho do preço: {priceSize}px<input className="w-full accent-nexus-500" type="range" min="32" max="112" value={priceSize} onChange={e=>setPriceSize(Number(e.target.value))}/></label>
  <label className="flex items-center gap-3 text-sm">Cor de destaque<input type="color" value={accent} onChange={e=>setAccent(e.target.value)} aria-label="Cor de destaque do cartaz"/><span>{accent}</span></label>
  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showBorder} onChange={e=>setShowBorder(e.target.checked)}/> Exibir borda</label>
  <button type="button" className="secondary text-sm" onClick={()=>{setTitleSize(36);setNameSize(30);setPriceSize(62);setAccent('#047857');setShowBorder(true);setShowLogo(true);setLogoScale(35);setPositions({logo:{x:50,y:17},head:{x:50,y:37},name:{x:50,y:51},price:{x:50,y:65}})}}>Restaurar estilo padrão</button>

@@ -31,7 +31,8 @@ test('Cartaz não atualiza preços no banco',()=>{
  assert.match(poster,/frame\.contentWindow\.print\(\)/);
 });
 test('Preferências de aparência são locais',()=>{
- assert.match(settings,/localStorage\.setItem/);
+ assert.match(settings,/saveAppearance/);
+ assert.match(read('src/lib/appearance.js'),/localStorage\.setItem/);
  assert.doesNotMatch(settings,/supabase\.from\(|supabase\.rpc\(/);
 });
 test('Menu mantém Comercial independente do Estoque',()=>{

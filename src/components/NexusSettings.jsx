@@ -1,9 +1,30 @@
 'use client';
 import {useEffect,useState} from 'react';
-export default function NexusSettings({companyName,userId}){
- const key='nexus-appearance-v1:'+userId;
- const [theme,setTheme]=useState('green'),[density,setDensity]=useState('comfortable'),[ready,setReady]=useState(false);
- useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem(key)||'{}');setTheme(['green','blue','amber'].includes(saved.theme)?saved.theme:'green');setDensity(saved.density==='compact'?'compact':'comfortable')}catch{}setReady(true)},[key]);
- useEffect(()=>{if(!ready)return;document.documentElement.dataset.nexusTheme=theme;document.documentElement.dataset.nexusDensity=density;try{localStorage.setItem(key,JSON.stringify({theme,density}))}catch{}},[theme,density,ready,key]);
- return <section className="space-y-5"><style>{`html[data-nexus-theme="blue"] .nav-active{background:#1e40af!important;color:#dbeafe!important}html[data-nexus-theme="amber"] .nav-active{background:#92400e!important;color:#fef3c7!important}html[data-nexus-density="compact"] .panel{padding:14px!important}html[data-nexus-density="compact"] .nav-btn{padding-top:7px!important;padding-bottom:7px!important}`}</style><div className="panel"><h2 className="text-xl font-semibold">Configurações do Sistema</h2><p className="small mt-2">Preferências de aparência salvas neste navegador para sua conta. Não alteram os dados nem as permissões de outras pessoas.</p></div><div className="panel space-y-4"><h3 className="font-semibold">Aparência</h3><label className="block text-sm">Cor de destaque do menu<select className="field mt-1 w-full max-w-sm" value={theme} onChange={e=>setTheme(e.target.value)}><option value="green">Verde Nexus (padrão)</option><option value="blue">Azul</option><option value="amber">Dourado</option></select></label><label className="block text-sm">Espaçamento<select className="field mt-1 w-full max-w-sm" value={density} onChange={e=>setDensity(e.target.value)}><option value="comfortable">Confortável</option><option value="compact">Compacto</option></select></label><button className="secondary" onClick={()=>{setTheme('green');setDensity('comfortable')}}>Restaurar aparência padrão</button></div><div className="panel"><h3 className="font-semibold">Empresa selecionada</h3><p className="small mt-2">{companyName||'Nenhuma empresa selecionada'}</p><p className="small mt-2">Cadastro de novos usuários e permissões não é alterado por esta tela.</p></div></section>;
+import {readAppearance,saveAppearance,themes} from '../lib/appearance';
+
+export default function NexusSettings({companyName,userId}) {
+  const [appearance,setAppearance]=useState({theme:'green',density:'comfortable'});
+  useEffect(()=>setAppearance(readAppearance(userId)),[userId]);
+  function update(settings) {
+    setAppearance(settings);
+    saveAppearance(userId,settings);
+  }
+  return <section className="space-y-5">
+    <div className="panel"><h2 className="text-xl font-semibold">Configurações do Sistema</h2></div>
+    <div className="panel space-y-4">
+      <h3 className="font-semibold">Aparência</h3>
+      <label className="block text-sm">Tema do Nexus
+        <select className="field mt-1 w-full max-w-sm" value={appearance.theme} onChange={e=>update({...appearance,theme:e.target.value})}>
+          {Object.entries(themes).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>
+      <label className="block text-sm">Espaçamento
+        <select className="field mt-1 w-full max-w-sm" value={appearance.density} onChange={e=>update({...appearance,density:e.target.value})}>
+          <option value="comfortable">Confortável</option><option value="compact">Compacto</option>
+        </select>
+      </label>
+      <button className="secondary" onClick={()=>update({theme:'green',density:'comfortable'})}>Restaurar aparência padrão</button>
+    </div>
+    <div className="panel"><h3 className="font-semibold">Empresa selecionada</h3><p className="small mt-2">{companyName||'Nenhuma empresa selecionada'}</p><p className="small mt-2">Cadastro de novos usuários e permissões não é alterado por esta tela.</p></div>
+  </section>;
 }

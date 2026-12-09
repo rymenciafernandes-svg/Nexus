@@ -296,7 +296,7 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
     const a = document.createElement('a'); a.href=url; a.download='nexus-contagem.csv'; a.click(); URL.revokeObjectURL(url);
   };
-  const filePicker=<label className="block w-full rounded-lg border border-[#486758] p-3">
+  const filePicker=<label className="block w-full rounded-lg border border-[var(--nx-control)] p-3">
     <span className="block font-medium">Selecionar relatório CSV</span>
     <input ref={importing?reportPicker:undefined} className="mt-2 block w-full text-sm" type="file" accept=".csv,text/csv"
       onChange={e=>{const file=e.target.files?.[0];e.target.value='';void load(file)}}/>
@@ -329,7 +329,7 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Códigos de barras presentes no arquivo: {report.items.filter(x=>x.barcode).length} de {report.items.length}. Se o XPERT não os exportar, o Nexus não poderá preenchê-los automaticamente.</p>}
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Categorias identificadas no arquivo: {[...new Set(report.items.map(x=>x.category).filter(Boolean))].join(', ')||'Nenhuma — o arquivo não informa categorias.'}</p>}
       <button className="primary" style={{marginTop:12}} disabled={!report?.items.length||!targetGroup||publishing||(targetGroup==='new'&&newGroupName.trim().length<2)} onClick={publishReport}>{publishing?'Publicando...':targetGroup==='new'?'Criar setor e importar CSV':'Publicar CSV no setor'}</button>
-      <div style={{marginTop:12}}>{groups.length?groups.map(g=><div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#294236] py-3" key={g.id}><p>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p><button type="button" className="secondary" disabled={publishing} onClick={()=>{setTargetGroup(g.id);setReport(null);setReportName('');reportPicker.current?.click()}}>Substituir CSV</button></div>):<p>Nenhum setor cadastrado.</p>}</div>
+      <div style={{marginTop:12}}>{groups.length?groups.map(g=><div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--nx-line)] py-3" key={g.id}><p>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p><button type="button" className="secondary" disabled={publishing} onClick={()=>{setTargetGroup(g.id);setReport(null);setReportName('');reportPicker.current?.click()}}>Substituir CSV</button></div>):<p>Nenhum setor cadastrado.</p>}</div>
     </div>
     </> : <>
       <div className="panel mb-4 space-y-3">
@@ -345,22 +345,22 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
         </div></details></div>}
       </div>
     {report&&<div className="stock-file-actions" style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
-      <button onClick={saveRemote} disabled={!report||saving||loadingRemote||readOnly} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
+      <button onClick={saveRemote} disabled={!report||saving||loadingRemote||readOnly} style={{padding:12,border:'1px solid var(--nx-shine)',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
       {remoteSession?.status==='draft'&&<button onClick={closeRemote} disabled={saving} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Encerrar conferência</button>}
       {remoteSession?.status==='draft'&&remoteSession.created_by===userId&&<button className="secondary text-amber-200" disabled={saving||loadingRemote} onClick={()=>archiveCount(remoteSession)}>Arquivar conferência</button>}
       <button onClick={exportCounts} disabled={!report} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Exportar contagem</button>
     </div>}
     </>}
     {error && <p role="alert" style={{color:'#ef4444'}}>{error}</p>}
-    {remoteMessage&&<p role="status" style={{color:'#8ad9b1'}}>{remoteMessage}</p>}
+    {remoteMessage&&<p role="status" style={{color:'var(--nx-shine)'}}>{remoteMessage}</p>}
     {!importing&&remoteSession&&<p style={{fontSize:12}}>Situação no Supabase: <strong>{statusLabel[remoteSession.status]}</strong></p>}
     {!importing&&<details style={{margin:'12px 0'}}><summary>Histórico de conferências no Supabase ({history.length})</summary>{history.length===0?<p>Nenhuma conferência salva.</p>:<ul>{history.map(x=><li key={x.id} style={{padding:6}}><button type="button" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)} style={{textDecoration:'underline'}}>{x.report_name} — {new Date(x.created_at).toLocaleString('pt-BR')} — {statusLabel[x.status]}</button></li>)}</ul>}</details>}
-    {draftNotice && <p role="status" style={{color:'#8ad9b1'}}>{draftNotice}</p>}
+    {draftNotice && <p role="status" style={{color:'var(--nx-shine)'}}>{draftNotice}</p>}
     {!importing && report && <>
       <p><strong>{report.items.length}</strong> produtos reconhecidos • {report.headers} cabeçalhos • {report.errors.length} avisos</p>
       <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'12px 0'}}>
-        <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Contados: <strong>{countedItems.length}</strong> / {report.items.length}</div>
-        <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Divergências: <strong>{divergentItems.length}</strong></div>
+        <div style={{padding:12,border:'1px solid var(--nx-outline)',borderRadius:10}}>Contados: <strong>{countedItems.length}</strong> / {report.items.length}</div>
+        <div style={{padding:12,border:'1px solid var(--nx-outline)',borderRadius:10}}>Divergências: <strong>{divergentItems.length}</strong></div>
         <button type="button" disabled={readOnly} onClick={clearDraft} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Limpar rascunho</button>
       </div>
       <p style={{fontSize:12,opacity:.8}}>O rascunho é salvo neste navegador. Clique em Salvar no Supabase para sincronizar a conferência; a contagem não altera saldos. Uma conferência encerrada é somente leitura.</p>

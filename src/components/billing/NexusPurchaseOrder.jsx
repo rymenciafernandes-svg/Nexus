@@ -43,12 +43,12 @@ export default function NexusPurchaseOrder({companyId}){
  <label className="block text-sm">Data de emissão<input type="date" className="field mt-1 w-full" value={order.date} onChange={e=>change(setOrder,'date',e.target.value)}/></label>
  <label className="block text-sm">Prazo de entrega<input className="field mt-1 w-full" value={order.delivery} onChange={e=>change(setOrder,'delivery',e.target.value)}/></label>
  <label className="block text-sm">Condição de pagamento<input className="field mt-1 w-full" value={order.payment} onChange={e=>change(setOrder,'payment',e.target.value)}/></label>
- <label className="flex items-center gap-3 rounded-lg border border-[#294236] p-3 text-sm"><input type="checkbox" checked={noPrices} onChange={e=>setNoPrices(e.target.checked)} /> <span><strong>Produtos sem valores na OC</strong><span className="block text-xs opacity-75">Oculta preços unitários e totais no PDF. Não é necessário informar os valores dos itens.</span></span></label>
+ <label className="flex items-center gap-3 rounded-lg border border-[var(--nx-line)] p-3 text-sm"><input type="checkbox" checked={noPrices} onChange={e=>setNoPrices(e.target.checked)} /> <span><strong>Produtos sem valores na OC</strong><span className="block text-xs opacity-75">Oculta preços unitários e totais no PDF. Não é necessário informar os valores dos itens.</span></span></label>
  <label className="block text-sm">Observações<textarea className="field mt-1 w-full" rows={3} value={order.notes} onChange={e=>change(setOrder,'notes',e.target.value)}/></label>
  </section>
  <section className="panel space-y-3"><h3 className="font-semibold">Fornecedor</h3>
  <label className="block text-sm">Razão social<input className="field mt-1 w-full" value={supplier.name} onChange={e=>change(setSupplier,"name",e.target.value)} placeholder="Nome do fornecedor"/></label>
- <div className="rounded-lg border border-[#294236] p-3 space-y-2">
+ <div className="rounded-lg border border-[var(--nx-line)] p-3 space-y-2">
  <label className="block text-sm">Pesquisar fornecedor salvo<input className="field mt-1 w-full" value={supplierSearch} onChange={e=>setSupplierSearch(e.target.value)} placeholder="Nome, CNPJ/CPF ou cidade"/></label>
  {matches.length>0?<div className="max-h-44 overflow-y-auto space-y-1">{matches.map((entry,i)=><div key={i} className="flex items-center gap-2"><button type="button" className="secondary flex-1 text-left" onClick={()=>{setSupplier({...entry});setSupplierMessage('Dados do fornecedor preenchidos.')}}>{entry.name}{entry.document?' · '+entry.document:''}</button><button type="button" className="secondary" onClick={()=>deleteSupplier(entry)} aria-label={'Excluir '+entry.name}>Excluir</button></div>)}</div>:<p className="text-xs opacity-70">Nenhum fornecedor salvo encontrado.</p>}
  <button type="button" className="secondary" onClick={saveSupplier}>Salvar / atualizar fornecedor</button>
@@ -57,7 +57,7 @@ export default function NexusPurchaseOrder({companyId}){
  </div>
  {[['document','CNPJ / CPF'],['ie','Inscrição estadual'],['address','Endereço'],['city','Cidade / UF'],['phone','Telefone'],['email','E-mail']].map(([key,label])=><label key={key} className="block text-sm">{label}<input className="field mt-1 w-full" value={supplier[key]} onChange={e=>change(setSupplier,key,e.target.value)}/></label>)}
  </section></div>
- <section className="panel space-y-3"><h3 className="font-semibold">Itens da compra</h3>{items.map((item,index)=><div key={index} className="grid grid-cols-2 md:grid-cols-[2fr_.7fr_.7fr_1fr_auto] gap-2 items-end border-b border-[#294236] pb-3">
+ <section className="panel space-y-3"><h3 className="font-semibold">Itens da compra</h3>{items.map((item,index)=><div key={index} className="grid grid-cols-2 md:grid-cols-[2fr_.7fr_.7fr_1fr_auto] gap-2 items-end border-b border-[var(--nx-line)] pb-3">
  <label className="text-sm col-span-2 md:col-span-1">Descrição<input className="field mt-1 w-full" value={item.description} onChange={e=>itemChange(index,'description',e.target.value)}/></label>
  <label className="text-sm">Unidade<input className="field mt-1 w-full" value={item.unit} onChange={e=>itemChange(index,'unit',e.target.value)}/></label>
  <label className="text-sm">Quantidade<input type="number" min="0.001" step="any" className="field mt-1 w-full" value={item.quantity} onChange={e=>itemChange(index,'quantity',e.target.value)}/></label>
