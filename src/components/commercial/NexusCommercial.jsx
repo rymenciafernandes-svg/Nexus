@@ -14,12 +14,12 @@ function parseCommercial(text){
  const rows=Papa.parse(text,{delimiter:text.trimStart().startsWith('"",""')?',':'',skipEmptyLines:'greedy'}).data;let head=-1,columns={};
  for(let i=0;i<Math.min(rows.length,100);i++){const row=rows[i];const found={};row.forEach((v,j)=>{const k=normalize(v);Object.entries(keys).forEach(([key,options])=>{if(options.includes(k)&&found[key]===undefined)found[key]=j})});if(found.code!==undefined&&found.name!==undefined&&(found.cost!==undefined||found.price!==undefined)){head=i;columns=found;break}}
  if(head<0 && rows.some(row=>row.some(v=>normalize(v).includes('relatoriodemargemdelucrosobreprodutos')))){
-  const byCode=new Map(),errors=[];let category='',location='';
+  const byCode=new Map(),errors=[];let category='',location='';let hasLoja=false;
   for(let i=0;i<rows.length;i++){
    const row=rows[i],first=String(row[0]??'').trim();
-   if(row.some(v=>normalize(v)==='localdevenda')){location=row.some(v=>normalize(v)==='loja')?'loja':row.some(v=>normalize(v)==='estoque')?'estoque':'';category='';continue}
-   if(/^grupo:$/i.test(first)){category=String(row.filter(v=>String(v??'').trim()).slice(-1)[0]||'').trim().slice(0,100);continue}
-   if(!/^\d{1,60}$/.test(first)||String(row[1]??'').trim()!=='-')continue;
+   if(normalize(first)==='localdevenda'){location=row.map(normalize).find(v=>v==='loja'||v==='estoque')||'';if(location==='loja'){hasLoja=true;byCode.clear()}category='';continue}
+   if(normalize(first)==='grupo'){category=String(row.filter(v=>String(v??'').trim()).slice(-1)[0]||'').trim().slice(0,100);continue}
+   if(location!=='loja'||!/^\d{1,60}$/.test(first)||String(row[1]??'').trim()!=='-')continue;
    const cells=row.slice(2).map(v=>String(v??'').trim()).filter(Boolean);
    const pct=cells.findLastIndex(v=>/%$/.test(v));
    if(pct<4){errors.push('Linha '+(i+1)+': campos não identificados');continue}
@@ -27,12 +27,11 @@ function parseCommercial(text){
    if([cost,stock,price].some(v=>v===null||!Number.isFinite(v)||v<0)){errors.push('Linha '+(i+1)+': valor inválido');continue}
    const name=cells.slice(0,pct-3).join(' ');
    if(!name)continue;
-   const priority=location==='loja'?2:1;
-   const previous=byCode.get(first);
-   if(previous&&previous.priority>=priority)continue;
-   byCode.set(first,{priority,item:{code:first,name:name.slice(0,255),category,cost:cost>0?cost:null,price:price>0?price:null,stock}});
+   byCode.set(first,{code:first,name:name.slice(0,255),category,cost:cost>0?cost:null,price:price>0?price:null,stock});
   }
-  const items=Array.from(byCode.values(),v=>v.item); if(rows.some(row=>row.some(v=>normalize(v)==='loja'))&&!Array.from(byCode.values()).some(v=>v.priority===2))throw new Error('Seção LOJA não reconhecida. Importação bloqueada.');
+  const items=Array.from(byCode.values());
+  if(!hasLoja)throw new Error('Seção LOJA não encontrada.');
+  if(!items.some(p=>p.stock>0&&p.price>0))throw new Error('Nenhuma venda com quantidade positiva reconhecida. Importação bloqueada.');
   if(!items.length)throw new Error('Nenhum produto válido encontrado no relatório de margem XPERT.');
   return {items,errors,columns:{format:'xpert-margin-report'}};
  }
