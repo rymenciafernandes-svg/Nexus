@@ -11,7 +11,7 @@ export default function NexusOffice({id}){
  const type=id.slice(3),store=useFiles(),[file,F]=useState(()=>blankFile(type)),[revision,R]=useState(0),[version,V]=useState(0),[msg,M]=useState(''),[busy,B]=useState(false),[conflict,C]=useState(false),[query,Q]=useState(''),[month,T]=useState(()=>localDateInput(Date.now()).slice(0,7)),[due,D]=useState([]);
  const edit=p=>F(old=>({...old,...p}));const items=store.entries.filter(x=>x.type===type).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||a.name.localeCompare(b.name));
  async function task(fn){B(true);try{await fn()}catch(e){M(e.message)}finally{B(false)}}
- function load(f,r){F({...blankFile(type),...f});R(r);V(x=>x+1);C(false)}
+ function load(f,r){F({...blankFile(type),...f,...(f.startsAt?{date:localDateInput(f.startsAt)}:{})});R(r);V(x=>x+1);C(false)}
  async function open(key,cloud=false){const row=await store.open(key,cloud);load(row.file,row.revision);M('')}
  useEffect(()=>{if(type!=='widgets')return;let live=true;store.open(WIDGET_ID).then(row=>{if(live)load(row.file,row.revision)}).catch(()=>{});return ()=>{live=false}},[id]);
  useEffect(()=>{if(type!=='calendar')return;let live=true;const read=()=>workspace(store.companyId,'reminders').then(rows=>{if(live)D(rows)}).catch(e=>{if(live)M(e.message)});read();const t=setInterval(read,30000);return()=>{live=false;clearInterval(t)}},[id,store.companyId]);

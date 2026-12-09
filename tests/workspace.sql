@@ -25,6 +25,13 @@ begin
  update nexus_space.flows set next_run=now()-interval '1 minute' where id=f;
  perform nexus_space.tick();
  if not exists(select from nexus_space.runs where owner_id=u and source='scheduler' and status='ok') then raise exception 'Falha no agendamento';end if;
+ out:=public.nexus_workspace(c,'add_connection',jsonb_build_object('name','Fixture','provider','discord','secret','https://discord.com/api/webhooks/123456789/fixture_test_token'));
+ if out->>'id' is null or (public.nexus_workspace(c,'connections')->0) ? 'secret' then raise exception 'Credencial de conexão exposta';end if;
+ perform public.nexus_workspace(c,'remove_connection',out);
+ perform public.nexus_workspace(c,'flows');
+ perform public.nexus_workspace(c,'files');
+ perform public.nexus_workspace(c,'runs');
+ perform public.nexus_workspace(c,'reminders');
  perform public.nexus_workspace(c,'lock');
  if public.nexus_workspace(c,'status')->>'unlocked' is distinct from 'false' then raise exception 'Bloqueio falhou';end if;
 end $test$;
