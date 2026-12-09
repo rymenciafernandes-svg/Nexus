@@ -1,0 +1,30 @@
+{
+  "id": "/",
+  "name": "NEXUS — Plataforma de Gestão Integrada",
+  "short_name": "NEXUS",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#081710",
+  "theme_color": "#081710",
+  "icons": [
+    {
+      "src": "/nexus-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/api/pwa-icon?size=192",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/api/pwa-icon?size=512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
