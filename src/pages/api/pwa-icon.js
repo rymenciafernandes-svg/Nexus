@@ -1,0 +1,7 @@
+import { deflateSync } from 'node:zlib';
+const polygon=(x,y,p)=>{let inside=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;}return inside;};
+const hex=[[256,76],[410,165],[410,347],[256,436],[102,347],[102,165]];
+const inner=[[256,101],[388,178],[388,334],[256,411],[124,334],[124,178]];
+const n=[[164,348],[164,164],[202,150],[310,270],[310,164],[348,150],[348,334],[310,348],[202,228],[202,334]];
+function chunk(name,data){const t=Buffer.from(name),b=Buffer.concat([t,data]);let crc=0xffffffff;for(const v of b){crc^=v;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}const h=Buffer.alloc(4),f=Buffer.alloc(4);h.writeUInt32BE(data.length);f.writeUInt32BE((crc^0xffffffff)>>>0);return Buffer.concat([h,b,f]);}
+export default function handler(req,res){const s=Number(req.query.size);if(![192,512,180,32].includes(s))return res.status(400).end();const raw=Buffer.alloc(s*(s*3+1));for(let y=0;y<s;y++)for(let x=0;x<s;x++){const a=(x+.5)*512/s,b=(y+.5)*512/s;const rgb=polygon(a,b,n)?[241,255,248]:polygon(a,b,hex)&&!polygon(a,b,inner)?[50,217,155]:[8,23,16];const i=y*(s*3+1)+1+x*3;raw.set(rgb,i);}const h=Buffer.alloc(13);h.writeUInt32BE(s,0);h.writeUInt32BE(s,4);h[8]=8;h[9]=2;res.setHeader('Content-Type','image/png');res.setHeader('Cache-Control','public, max-age=86400');res.send(Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]));}
