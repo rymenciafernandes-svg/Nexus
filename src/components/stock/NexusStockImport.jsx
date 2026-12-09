@@ -4,7 +4,7 @@ import { readXpertFile } from '../../lib/xpertCsv';
 import { supabase } from '../../lib/supabase';
 
 /** Conferência XPERT: importação local, salvamento explícito e recuperação no Supabase. Não altera saldos. */
-export default function NexusStockImport({ companyId, mode, resumeRequest, onNavigate, visible }) {
+export default function NexusStockImport({ companyId, userId, mode, resumeRequest, onNavigate, visible }) {
   const [report, setReport] = useState(null);
   const [query, setQuery] = useState('');
   const [categoryFilter,setCategoryFilter]=useState('all');
@@ -27,6 +27,8 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
   const [sector,setSector]=useState('');
   const [choosing,setChoosing]=useState(false);
   const lastResume=useRef(0);
+  const reportPicker=useRef(null);
+  const readOnly=Boolean(remoteSession && remoteSession.status!=='draft');
   const importing=mode==='import';
   const [publishing,setPublishing]=useState(false);
   const [groups,setGroups]=useState([]);
@@ -52,7 +54,7 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
   };
   const fetchHistory = async () => {
     if (!companyId || !supabase) return;
-    const {data,error:err}=await supabase.from('nexus_count_sessions').select('id,report_name,status,created_at').eq('company_id',companyId).order('updated_at',{ascending:false}).order('id').limit(20);
+    const {data,error:err}=await supabase.from('nexus_count_sessions').select('id,report_name,status,created_at,created_by').eq('company_id',companyId).order('updated_at',{ascending:false}).order('id').limit(20);
     if(err) {setError('Histórico: '+err.message);return;}
     setHistory(data||[]);
   };
@@ -61,7 +63,7 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
     if (!supabase || !companyId) return;
     setLoadingRemote(true);setError('');setRemoteMessage('');
     try {
-      const {data:session,error:e1}=await supabase.from('nexus_count_sessions').select('id,company_id,report_name,report_fingerprint,status').eq('id',id).eq('company_id',companyId).single();
+      const {data:session,error:e1}=await supabase.from('nexus_count_sessions').select('id,company_id,report_name,report_fingerprint,status,created_by').eq('id',id).eq('company_id',companyId).single();
       if(e1)throw e1;
       const rows=[];
       for(let from=0;;from+=500){
@@ -118,7 +120,7 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
   }
   const saveRemote = async () => {
     if(!report||!companyId||!supabase||saving)return;
-    if(remoteSession?.status==='closed'){setError('Conferência encerrada: não pode ser editada.');return;}
+    if(readOnly){setError('Conferência encerrada: não pode ser editada.');return;}
     if(!fingerprint){setError('Aguarde a identificação do relatório antes de salvar.');return;}
     setSaving(true);setError('');setRemoteMessage('');
     try {
@@ -126,16 +128,16 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
       if(authError||!user)throw new Error('Sessão expirada. Entre novamente.');
       let session=remoteSession;
       if(!session){
-        const {data:existing,error:lookupError}=await supabase.from('nexus_count_sessions').select('id,company_id,report_name,report_fingerprint,status').eq('company_id',companyId).eq('created_by',user.id).eq('report_fingerprint',fingerprint).maybeSingle();
+        const {data:existing,error:lookupError}=await supabase.from('nexus_count_sessions').select('id,company_id,report_name,report_fingerprint,status,created_by').eq('company_id',companyId).eq('created_by',user.id).eq('report_fingerprint',fingerprint).neq('status','archived').maybeSingle();
         if(lookupError)throw lookupError;
         if(existing)session=existing;
         else {
-          const {data:created,error:createError}=await supabase.from('nexus_count_sessions').insert({company_id:companyId,created_by:user.id,report_name:reportName||'Relatório XPERT',report_fingerprint:fingerprint}).select('id,company_id,report_name,report_fingerprint,status').single();
+          const {data:created,error:createError}=await supabase.from('nexus_count_sessions').insert({company_id:companyId,created_by:user.id,report_name:reportName||'Relatório XPERT',report_fingerprint:fingerprint}).select('id,company_id,report_name,report_fingerprint,status,created_by').single();
           if(createError)throw createError;
           session=created;
         }
       }
-      if(session.status==='closed')throw new Error('Já existe uma conferência encerrada para este relatório. Ela não pode ser sobrescrita.');
+      if(session.status!=='draft')throw new Error('Já existe uma conferência encerrada para este relatório. Ela não pode ser sobrescrita.');
       const {count:existingCount,error:countError}=await supabase.from('nexus_count_lines').select('id',{count:'exact',head:true}).eq('session_id',session.id).eq('company_id',companyId);
       if(countError)throw countError;
       if(!existingCount){
@@ -161,12 +163,26 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
     finally{setSaving(false);}
   };
   const closeRemote = async () => {
-    if(!remoteSession||remoteSession.status==='closed'||saving||!window.confirm('Encerrar esta conferência? Depois disso, não será possível editá-la.'))return;
+    if(!remoteSession||readOnly||saving||!window.confirm('Encerrar esta conferência? Depois disso, não será possível editá-la.'))return;
     setSaving(true);setError('');
     const {data,error:e}=await supabase.from('nexus_count_sessions').update({status:'closed'}).eq('id',remoteSession.id).eq('company_id',companyId).eq('status','draft').select('id,status').single();
     if(e)setError(e.message);
     else{setRemoteSession(x=>({...x,status:data.status}));setRemoteMessage('Conferência encerrada. Nenhum saldo foi modificado.');await fetchHistory();}
     setSaving(false);
+  };
+  const archiveCount = async ({id,report_name}) => {
+    if(saving||loadingRemote||!window.confirm('Arquivar a conferência "'+report_name+'"? Ela sairá da lista em andamento e ficará disponível para consulta no histórico.'))return;
+    setSaving(true);setError('');setRemoteMessage('');
+    try {
+      const {data,error}=await supabase.from('nexus_count_sessions').update({status:'archived',updated_at:new Date().toISOString()})
+        .eq('company_id',companyId).eq('id',id).eq('created_by',userId).eq('status','draft').select('id').maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error('A conferência mudou ou você não tem permissão para arquivá-la.');
+      setHistory(old=>old.map(item=>item.id===id?{...item,status:'archived'}:item));
+      setRemoteSession(old=>old?.id===id?{...old,status:'archived'}:old);
+      setRemoteMessage('Conferência arquivada.');
+    }catch(e){setError(e.message)}
+    finally{setSaving(false)}
   };
   const draftKey = companyId && report ? 'nexus-count-draft:' + companyId + ':' + report.items.length + ':' + report.items.reduce((h,p) => { const v=p.code+':'+p.quantity; for(let i=0;i<v.length;i++)h=(Math.imul(h,31)+v.charCodeAt(i))|0; return h; }, 7) : null;
   useEffect(() => {
@@ -183,12 +199,12 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
     } catch { setDraftNotice('Não foi possível recuperar o rascunho local.'); }
   }, [draftKey, remoteSession]);
   useEffect(() => {
-    if (!draftKey || remoteSession?.status==='closed') return;
+    if (!draftKey || readOnly) return;
     try { localStorage.setItem(draftKey, JSON.stringify(counted)); }
     catch { setDraftNotice('Armazenamento local indisponível. Exporte a contagem para não perder os dados.'); }
-  }, [draftKey, counted, remoteSession?.status]);
+  }, [draftKey, counted, readOnly]);
   const clearDraft = () => {
-    if (!draftKey || !window.confirm('Apagar as quantidades contadas deste relatório neste navegador?')) return;
+    if (!draftKey || readOnly || !window.confirm('Apagar as quantidades contadas deste relatório neste navegador?')) return;
     setCounted({});
     setDraftNotice('Rascunho de contagem limpo.');
   };
@@ -260,7 +276,7 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
     [p.code,p.barcode,p.alternative_code,p.name].some(v=>String(v).toLowerCase().includes(query.toLowerCase()))
   );
   const setQuantity=(code,value)=>setCounted(old=>({...old,[code]:value===''?undefined:String(value)}));
-  const openQuantityEditor=p=>{if(remoteSession?.status==='closed')return;setQuantityEditor({code:p.code,name:p.name,value:counted[p.code]??''})};
+  const openQuantityEditor=p=>{if(readOnly)return;setQuantityEditor({code:p.code,name:p.name,value:counted[p.code]??''})};
   const saveQuantityEditor=e=>{e.preventDefault();if(!quantityEditor)return;const value=Number(quantityEditor.value);if(quantityEditor.value===''||!Number.isFinite(value)||value<0){setError('Informe uma quantidade válida.');return;}setQuantity(quantityEditor.code,quantityEditor.value);setQuantityEditor(null);setError('')};
   const exportCounts = () => {
     if (!report) return;
@@ -270,13 +286,20 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
     const a = document.createElement('a'); a.href=url; a.download='nexus-contagem.csv'; a.click(); URL.revokeObjectURL(url);
   };
+  const filePicker=<label className="block w-full rounded-lg border border-[#486758] p-3">
+    <span className="block font-medium">Selecionar relatório CSV</span>
+    <input ref={importing?reportPicker:undefined} className="mt-2 block w-full text-sm" type="file" accept=".csv,text/csv"
+      onChange={e=>{const file=e.target.files?.[0];e.target.value='';void load(file)}}/>
+    {reportName&&importing&&<span className="small mt-2 block break-words">{reportName}</span>}
+  </label>;
+  const statusLabel={archived:'Arquivada',closed:'Encerrada',draft:'Em andamento'};
   return <section className="nexus-stock-mobile" style={{color:'inherit',maxWidth:1150,margin:'auto',minWidth:0}}>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-2xl font-bold">{importing?'Importar Relatórios XPERT':'Contagem de Estoque'}</h2>
       <button className="secondary" onClick={()=>onNavigate(importing?'stock':'stock-import')}>{importing?'Ir para contagem':'Importar relatório XPERT'}</button>
     </div>
     {importing ? <>
-      <label className="stock-file-picker" style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
+      {filePicker}
     <div className="panel" style={{marginTop:16,padding:16}}>
       <h3 style={{fontWeight:700}}>Relatórios por setor</h3>
       <p style={{fontSize:12,opacity:.8}}>Você pode manter Posto e Conveniência ao mesmo tempo. Um novo arquivo substitui apenas os produtos do setor escolhido. Os demais permanecem salvos.</p>
@@ -288,35 +311,39 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Códigos de barras presentes no arquivo: {report.items.filter(x=>x.barcode).length} de {report.items.length}. Se o XPERT não os exportar, o Nexus não poderá preenchê-los automaticamente.</p>}
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Categorias identificadas no arquivo: {[...new Set(report.items.map(x=>x.category).filter(Boolean))].join(', ')||'Nenhuma — o arquivo não informa categorias.'}</p>}
       <button className="primary" style={{marginTop:12}} disabled={!report||publishing} onClick={publishReport}>{publishing?'Publicando...':'Adicionar / atualizar relatório deste setor'}</button>
-      <div style={{marginTop:12}}>{groups.length?groups.map(g=><p key={g.id}>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p>):<p>Nenhum setor cadastrado.</p>}</div>
+      <div style={{marginTop:12}}>{groups.length?groups.map(g=><div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#294236] py-3" key={g.id}><p>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p><button type="button" className="secondary" disabled={publishing} onClick={()=>{setGroupName(g.name);setReport(null);setReportName('');reportPicker.current?.click()}}>Substituir CSV</button></div>):<p>Nenhum setor cadastrado.</p>}</div>
     </div>
     </> : <>
       <div className="panel mb-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>{report?reportName:'Contagens em andamento'}</strong><button type="button" className="primary" disabled={loadingRemote||saving} onClick={()=>setChoosing(v=>!v)}>Nova contagem</button></div>
         {loadingRemote&&<p role="status">Carregando contagem…</p>}
-        {!report&&history.filter(x=>x.status==='draft').map(x=><button key={x.id} className="secondary block w-full text-left" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)}>{x.report_name} · Continuar</button>)}
+        {(!report||readOnly)&&history.filter(x=>x.status==='draft').map(x=><div key={x.id} className="flex flex-wrap gap-2">
+          <button className="secondary min-w-0 flex-1 text-left" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)}>{x.report_name} · Continuar</button>
+          {x.created_by===userId&&<button type="button" className="secondary text-amber-200" disabled={loadingRemote||saving} onClick={()=>archiveCount(x)} aria-label={'Arquivar '+x.report_name}>Arquivar</button>}
+        </div>)}
         {!report&&!loadingRemote&&!history.some(x=>x.status==='draft')&&<p className="small">Nenhuma contagem em andamento.</p>}
-        {choosing&&<div className="space-y-2"><label>Setor<select className="field" value={sector} onChange={e=>setSector(e.target.value)}><option value="">Selecione um setor</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><button className="secondary" disabled={!sector||loadingRemote||saving} onClick={()=>{if(!report||confirm('Abrir outra contagem? Salve as alterações atuais antes de trocar.'))void startFromSector()}}>Usar relatório salvo</button><details><summary>Usar outro CSV nesta contagem</summary>
-      <label className="stock-file-picker" style={{padding:12,border:'1px solid #777',borderRadius:10,cursor:'pointer'}}>Selecionar relatório CSV <input type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0])} style={{display:'block',marginTop:8}} /></label>
-        </details></div>}
+        {choosing&&<div className="space-y-2"><label>Setor<select className="field" value={sector} onChange={e=>setSector(e.target.value)}><option value="">Selecione um setor</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><button className="secondary" disabled={!sector||loadingRemote||saving} onClick={()=>{if(!report||confirm('Abrir outra contagem? Salve as alterações atuais antes de trocar.'))void startFromSector()}}>Usar relatório salvo</button><details className="pt-2"><summary className="cursor-pointer">Usar outro CSV nesta contagem</summary><div className="mt-3">
+          {filePicker}
+        </div></details></div>}
       </div>
-    <div className="stock-file-actions" style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
-      <button onClick={saveRemote} disabled={!report||saving||loadingRemote||remoteSession?.status==='closed'} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
+    {report&&<div className="stock-file-actions" style={{display:'flex',gap:12,flexWrap:'wrap',margin:'20px 0'}}>
+      <button onClick={saveRemote} disabled={!report||saving||loadingRemote||readOnly} style={{padding:12,border:'1px solid #3e9f73',borderRadius:10}}>{saving?'Salvando...':'Salvar no Supabase'}</button>
       {remoteSession?.status==='draft'&&<button onClick={closeRemote} disabled={saving} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Encerrar conferência</button>}
+      {remoteSession?.status==='draft'&&remoteSession.created_by===userId&&<button className="secondary text-amber-200" disabled={saving||loadingRemote} onClick={()=>archiveCount(remoteSession)}>Arquivar conferência</button>}
       <button onClick={exportCounts} disabled={!report} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Exportar contagem</button>
-    </div>
+    </div>}
     </>}
     {error && <p role="alert" style={{color:'#ef4444'}}>{error}</p>}
     {remoteMessage&&<p role="status" style={{color:'#8ad9b1'}}>{remoteMessage}</p>}
-    {!importing&&remoteSession&&<p style={{fontSize:12}}>Situação no Supabase: <strong>{remoteSession.status==='closed'?'Encerrada':'Em andamento'}</strong></p>}
-    {!importing&&<details style={{margin:'12px 0'}}><summary>Histórico de conferências no Supabase ({history.length})</summary>{history.length===0?<p>Nenhuma conferência salva.</p>:<ul>{history.map(x=><li key={x.id} style={{padding:6}}><button type="button" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)} style={{textDecoration:'underline'}}>{x.report_name} — {new Date(x.created_at).toLocaleString('pt-BR')} — {x.status==='closed'?'Encerrada':'Em andamento'}</button></li>)}</ul>}</details>}
+    {!importing&&remoteSession&&<p style={{fontSize:12}}>Situação no Supabase: <strong>{statusLabel[remoteSession.status]}</strong></p>}
+    {!importing&&<details style={{margin:'12px 0'}}><summary>Histórico de conferências no Supabase ({history.length})</summary>{history.length===0?<p>Nenhuma conferência salva.</p>:<ul>{history.map(x=><li key={x.id} style={{padding:6}}><button type="button" disabled={loadingRemote||saving} onClick={()=>openSession(x.id)} style={{textDecoration:'underline'}}>{x.report_name} — {new Date(x.created_at).toLocaleString('pt-BR')} — {statusLabel[x.status]}</button></li>)}</ul>}</details>}
     {draftNotice && <p role="status" style={{color:'#8ad9b1'}}>{draftNotice}</p>}
     {!importing && report && <>
       <p><strong>{report.items.length}</strong> produtos reconhecidos • {report.headers} cabeçalhos • {report.errors.length} avisos</p>
       <div style={{display:'flex',gap:12,flexWrap:'wrap',margin:'12px 0'}}>
         <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Contados: <strong>{countedItems.length}</strong> / {report.items.length}</div>
         <div style={{padding:12,border:'1px solid #345344',borderRadius:10}}>Divergências: <strong>{divergentItems.length}</strong></div>
-        <button type="button" onClick={clearDraft} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Limpar rascunho</button>
+        <button type="button" disabled={readOnly} onClick={clearDraft} style={{padding:12,border:'1px solid #777',borderRadius:10}}>Limpar rascunho</button>
       </div>
       <p style={{fontSize:12,opacity:.8}}>O rascunho é salvo neste navegador. Clique em Salvar no Supabase para sincronizar a conferência; a contagem não altera saldos. Uma conferência encerrada é somente leitura.</p>
       {report.errors.length>0 && <details><summary>Ver avisos de importação</summary><ul>{report.errors.slice(0,30).map((x,i)=><li key={i}>{x}</li>)}</ul></details>}
@@ -328,8 +355,8 @@ export default function NexusStockImport({ companyId, mode, resumeRequest, onNav
       <div id="nexus-stock-reader" style={{width:'100%',maxWidth:420,display:scanning?'block':'block'}} />
       {scanValue && <p>Último código lido: {scanValue}</p>}
       <div className="stock-desktop-table" style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{['Código','Produto','Código de barras','Saldo XPERT','Contagem','Diferença','Ações'].map(t=><th key={t} style={{textAlign:'left',padding:10,borderBottom:'1px solid #777'}}>{t}</th>)}</tr></thead>
-      <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} disabled={remoteSession?.status==='closed'} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td><td><button type="button" className="secondary !px-3 !py-2 text-xs" disabled={remoteSession?.status==='closed'} onClick={()=>openQuantityEditor(p)}>Informar quantidade</button></td></tr>)}</tbody></table></div>
-      <div className="stock-mobile-cards space-y-3">{filtered.slice(0,150).map(p=><article key={p.code} className="panel !p-3 space-y-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="small">Código {p.code}</p><h3 className="font-semibold break-words">{p.name}</h3>{p.barcode&&<p className="small break-all">Barras: {p.barcode}</p>}</div><span className="text-xs shrink-0">Saldo: {p.quantity}</span></div><div className="grid grid-cols-2 gap-2"><label className="text-sm">Contagem<input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" className="field mt-1 w-full" value={counted[p.code]??''} disabled={remoteSession?.status==='closed'} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))}/></label><div className="text-sm">Diferença<p className="mt-2 font-semibold">{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</p></div></div><button type="button" className="secondary w-full" disabled={remoteSession?.status==='closed'} onClick={()=>openQuantityEditor(p)}>Informar quantidade</button></article>)}</div>
+      <tbody>{filtered.slice(0,150).map(p=><tr key={p.code}><td style={{padding:8}}>{p.code}</td><td>{p.name}</td><td>{p.barcode}</td><td>{p.quantity}</td><td><input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" value={counted[p.code]??''} disabled={readOnly} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))} style={{width:105,padding:8,border:'1px solid #777',borderRadius:6,color:'inherit',background:'transparent'}} /></td><td>{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</td><td><button type="button" className="secondary !px-3 !py-2 text-xs" disabled={readOnly} onClick={()=>openQuantityEditor(p)}>Informar quantidade</button></td></tr>)}</tbody></table></div>
+      <div className="stock-mobile-cards space-y-3">{filtered.slice(0,150).map(p=><article key={p.code} className="panel !p-3 space-y-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="small">Código {p.code}</p><h3 className="font-semibold break-words">{p.name}</h3>{p.barcode&&<p className="small break-all">Barras: {p.barcode}</p>}</div><span className="text-xs shrink-0">Saldo: {p.quantity}</span></div><div className="grid grid-cols-2 gap-2"><label className="text-sm">Contagem<input aria-label={`Contagem ${p.code}`} type="number" min="0" step="0.001" className="field mt-1 w-full" value={counted[p.code]??''} disabled={readOnly} onChange={e=>setCounted(old=>({...old,[p.code]:e.target.value===''?undefined:e.target.value}))}/></label><div className="text-sm">Diferença<p className="mt-2 font-semibold">{counted[p.code]===undefined?'—':(Number(counted[p.code])-p.quantity).toFixed(3)}</p></div></div><button type="button" className="secondary w-full" disabled={readOnly} onClick={()=>openQuantityEditor(p)}>Informar quantidade</button></article>)}</div>
       {quantityEditor&&<div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4" role="presentation" onClick={()=>setQuantityEditor(null)}><form role="dialog" aria-modal="true" aria-label="Informar quantidade contada" className="panel w-full max-w-md space-y-4" onClick={e=>e.stopPropagation()} onSubmit={saveQuantityEditor}><h3 className="font-semibold text-lg">Contagem de produto</h3><p className="small">{quantityEditor.name}</p><label className="block text-sm">Quantidade encontrada<input autoFocus required type="number" min="0" step="0.001" className="field mt-2 w-full" value={quantityEditor.value} onChange={e=>setQuantityEditor(x=>({...x,value:e.target.value}))}/></label><div className="flex justify-end gap-2"><button type="button" className="secondary" onClick={()=>setQuantityEditor(null)}>Cancelar</button><button type="submit" className="primary">Confirmar</button></div></form></div>}
       {filtered.length>150 && <p>Mostrando 150 de {filtered.length} resultados. Use a busca para localizar o produto.</p>}
     </>}
