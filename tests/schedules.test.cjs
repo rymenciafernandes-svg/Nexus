@@ -1,0 +1,34 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const home=read('src/pages/index.js');
+const screen=read('src/components/NexusSchedules.jsx');
+const migration=read('supabase/migrations/20261210170525_nexus_work_schedules.sql');
+
+test('Escalas aparece como módulo próprio e abre sua tela',()=>{
+ assert.match(home,/\['schedules','Escalas',CalendarDays\]/);
+ assert.match(home,/<NexusSchedules\b/);
+});
+
+test('Leitura e gravação das escalas filtram pela empresa ativa',()=>{
+ assert.equal((screen.match(/\.eq\('company_id',companyId\)/g)||[]).length,3);
+ assert.match(screen,/from\('nexus_work_schedules'\)/);
+});
+
+test('Membros consultam; apenas proprietários e administradores alteram escalas',()=>{
+ assert.match(migration,/for select to authenticated/);
+ assert.match(migration,/m\.role in \('owner', 'admin'\)/);
+ assert.match(migration,/enable row level security/);
+ assert.doesNotMatch(migration,/for delete/);
+ assert.match(screen,/const canManage=\['owner','admin'\]\.includes\(companyRole\)/);
+});
+
+test('Escala mensal é preparada com dias e períodos vazios, sem criar turnos automáticos',()=>{
+ assert.match(screen,/monthDays=key=>/);
+ assert.match(screen,/morningStation:''/);
+ assert.match(screen,/afternoonStation:''/);
+ assert.match(screen,/months:\[\{key:newMonth,label:monthLabel\(newMonth\),notes:\[\],days:monthDays\(newMonth\)\}\]/);
+});
