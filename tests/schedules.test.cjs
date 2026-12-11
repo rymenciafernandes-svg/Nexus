@@ -7,6 +7,7 @@ const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const home=read('src/pages/index.js');
 const screen=read('src/components/NexusSchedules.jsx');
 const migration=read('supabase/migrations/20261210170525_nexus_work_schedules.sql');
+const insights=read('src/lib/scheduleInsights.mjs');
 
 test('Escalas aparece como módulo próprio e abre sua tela',()=>{
  assert.match(home,/\['schedules','Escalas',CalendarDays\]/);
@@ -31,4 +32,22 @@ test('Escala mensal é preparada com dias e períodos vazios, sem criar turnos a
  assert.match(screen,/morningStation:''/);
  assert.match(screen,/afternoonStation:''/);
  assert.match(screen,/months:\[\{key:newMonth,label:monthLabel\(newMonth\),notes:\[\],days:monthDays\(newMonth\)\}\]/);
+});
+
+test('Nomes de funcionários permitem filtrar dias e escolher folga, turno ou férias',()=>{
+ assert.match(screen,/aria-pressed=\{selectedEmployee===name\}/);
+ assert.match(screen,/employeeStatusFilter==='all'\|\|status\.status===employeeStatusFilter/);
+ assert.match(screen,/\['all','Todos'\],\['working','Trabalhando'\],\['off','Folgas'\],\['vacation','Férias'\]/);
+ assert.match(insights,/export function employeeDayStatus/);
+});
+
+test('Validador da escala avisa sobre folga no mesmo dia de um turno',()=>{
+ assert.match(insights,/status\.conflict/);
+ assert.match(insights,/também para trabalhar/);
+});
+
+test('Validador sinaliza mais de duas folgas no ciclo de quarta a terça',()=>{
+ assert.match(insights,/entry\.count<=2/);
+ assert.match(insights,/quarta a terça/);
+ assert.match(screen,/Salvar mesmo assim/);
 });
