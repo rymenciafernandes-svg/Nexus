@@ -105,3 +105,12 @@ test('Conveniência permite editar e salvar um único dia sem liberar para todos
  assert.match(convenience,/setEditingDate\(day\.date\)/);
  assert.match(convenience,/\.eq\('company_id',companyId\)\.eq\('id',selected\.id\)/);
 });
+
+test('Equipe da conveniência pode reorganizar nomes com controles para celular',()=>{
+ assert.match(convenience,/Equipe da conveniência \(\{employeeCount\}\)/);
+ assert.match(convenience,/Mover \$\{name\} para cima/);
+ assert.match(convenience,/Mover \$\{name\} para baixo/);
+ assert.match(convenience,/const moveEmployee=\(name,direction\)/);
+ assert.match(convenience,/employees\[index\],employees\[next\]/);
+ assert.match(convenience,/Toque em um nome e use as setas para mudar a ordem/);
+});
