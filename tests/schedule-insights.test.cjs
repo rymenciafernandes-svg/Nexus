@@ -30,3 +30,15 @@ test('Não acusa duas folgas e ignora uma semana fora do mês em edição',async
  const result=getScheduleWarnings({employees:['Ana'],months:[{key:'2027-01',days},{key:'2027-02',days:[{date:'2027-02-01',morningOff:'Ana'}]}]},'2027-01');
  assert.equal(result.length,0);
 });
+
+test('Calcula resumo mensal do funcionário e mantém o ciclo começando na quarta',async()=>{
+ const {cycleStartForDate,employeeMonthSummary}=await import('../src/lib/scheduleInsights.mjs');
+ assert.equal(cycleStartForDate('2027-01-06'),'2027-01-06');
+ assert.equal(cycleStartForDate('2027-01-12'),'2027-01-06');
+ const summary=employeeMonthSummary([
+  {morningStation:'2 • Ana',morningOff:'',vacation:''},
+  {morningOff:'Ana',morningStation:'',vacation:''},
+  {vacation:'Ana',morningStation:'',morningOff:''},
+ ],'Ana');
+ assert.deepEqual(summary,{working:1,off:1,vacation:1,conflicts:0});
+});
