@@ -31,7 +31,10 @@ test('Escala mensal é preparada com dias e períodos vazios, sem criar turnos a
  assert.match(screen,/monthDays=key=>/);
  assert.match(screen,/morningStation:''/);
  assert.match(screen,/afternoonStation:''/);
- assert.match(screen,/months:\[\{key:newMonth,label:monthLabel\(newMonth\),notes:\[\],days:monthDays\(newMonth\)\}\]/);
+ assert.match(screen,/mode==='suggested'\?suggestMonthFromCycle\(draft,newMonth\)/);
+ assert.match(screen,/Criar mês em branco/);
+ assert.match(screen,/Sugerir mês pelo ciclo 5x2/);
+ assert.match(insights,/export function suggestMonthFromCycle/);
 });
 
 test('Nomes de funcionários permitem filtrar dias e escolher folga, turno ou férias',()=>{
@@ -61,5 +64,17 @@ test('A escala oferece semana, lista, navegação e detalhes por dia',()=>{
 
 test('Alertas do assistente separam conflitos de avisos para revisar',()=>{
  assert.match(screen,/Conflitos/);
+ assert.match(screen,/Avisos para revisar/);
+});
+
+test('Escala permite imprimir ou salvar PDF e oculta controles da página',()=>{
+ assert.match(screen,/Imprimir \/ PDF/);
+ assert.match(screen,/window\.print\(\)/);
+ assert.match(screen,/@media print/);
+ assert.match(screen,/nxs-print-header/);
+});
+
+test('Assistente sinaliza turnos sem responsável',()=>{
+ assert.match(insights,/type:'coverage'/);
  assert.match(screen,/Avisos para revisar/);
 });
