@@ -57,6 +57,9 @@ test('Validador sinaliza mais de duas folgas no ciclo de quarta a terça',()=>{
 
 test('A escala oferece semana, lista, navegação e detalhes por dia',()=>{
  assert.match(screen,/viewMode==='week'/);
+ assert.match(screen,/viewMode==='month'/);
+ assert.match(screen,/Selecione um dia para abrir ou editar os detalhes/);
+ assert.match(screen,/min-w-\[840px\]/);
  assert.match(screen,/aria-label="Semana anterior"/);
  assert.match(screen,/aria-label="Próxima semana"/);
  assert.match(screen,/Ver detalhes do dia/);
