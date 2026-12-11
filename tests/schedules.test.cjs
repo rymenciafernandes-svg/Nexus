@@ -11,14 +11,18 @@ const migration=read('supabase/migrations/20261210170525_nexus_work_schedules.sq
 const insights=read('src/lib/scheduleInsights.mjs');
 
 test('Escalas aparece como módulo próprio e abre sua tela',()=>{
- assert.match(home,/\['schedules','Escalas',CalendarDays\]/);
+ assert.match(home,/\['schedules-folder','Escalas',CalendarDays\]/);
+ assert.match(home,/\['schedules','Escala Posto',CalendarDays\]/);
+ assert.match(home,/\['schedules-convenience','Escala Conveniência',CalendarDays\]/);
  assert.match(home,/<NexusSchedules\b/);
+ assert.match(home,/<NexusConvenienceSchedule\b/);
+ assert.match(home,/aria-controls="nexus-schedule-subnav"/);
 });
 
 test('Posto e conveniência consultam escalas separadas por empresa e prefixo',()=>{
  assert.match(screen,/ilike\('title','Escala Posto%'/);
  assert.match(screen,/Escala Posto/);
- assert.match(screen,/<NexusConvenienceSchedule\b/);
+ assert.doesNotMatch(screen,/<NexusConvenienceSchedule\b/);
  assert.match(convenience,/Escala Conveniência/);
  assert.match(convenience,/ilike\('title','Escala Conveniência%'/);
  assert.match(convenience,/morningShift/);
