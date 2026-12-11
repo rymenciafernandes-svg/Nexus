@@ -6,12 +6,23 @@ const path=require('node:path');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const home=read('src/pages/index.js');
 const screen=read('src/components/NexusSchedules.jsx');
+const convenience=read('src/components/NexusConvenienceSchedule.jsx');
 const migration=read('supabase/migrations/20261210170525_nexus_work_schedules.sql');
 const insights=read('src/lib/scheduleInsights.mjs');
 
 test('Escalas aparece como módulo próprio e abre sua tela',()=>{
  assert.match(home,/\['schedules','Escalas',CalendarDays\]/);
  assert.match(home,/<NexusSchedules\b/);
+});
+
+test('Posto e conveniência consultam escalas separadas por empresa e prefixo',()=>{
+ assert.match(screen,/ilike\('title','Escala Posto%'/);
+ assert.match(screen,/Escala Posto/);
+ assert.match(screen,/<NexusConvenienceSchedule\b/);
+ assert.match(convenience,/Escala Conveniência/);
+ assert.match(convenience,/ilike\('title','Escala Conveniência%'/);
+ assert.match(convenience,/morningShift/);
+ assert.match(convenience,/afternoonShift/);
 });
 
 test('Leitura e gravação das escalas filtram pela empresa ativa',()=>{
