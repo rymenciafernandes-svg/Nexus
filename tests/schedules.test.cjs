@@ -96,3 +96,12 @@ test('Assistente sinaliza turnos sem responsável',()=>{
  assert.match(insights,/type:'coverage'/);
  assert.match(screen,/Avisos para revisar/);
 });
+
+test('Conveniência permite editar e salvar um único dia sem liberar para todos',()=>{
+ assert.match(convenience,/Editar dia/);
+ assert.match(convenience,/editingDate===day\.date/);
+ assert.match(convenience,/Salvar dia/);
+ assert.match(convenience,/Cancelar/);
+ assert.match(convenience,/setEditingDate\(day\.date\)/);
+ assert.match(convenience,/\.eq\('company_id',companyId\)\.eq\('id',selected\.id\)/);
+});
