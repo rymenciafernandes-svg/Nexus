@@ -48,12 +48,44 @@ export function employeeMonthSummary(days,employee){
  return summary;
 }
 
+export function suggestMonthFromCycle(schedule,monthKey){
+ const match=/^(\d{4})-(\d{2})$/.exec(monthKey||'');
+ if(!match)throw new Error('Escolha um mês válido para gerar a sugestão.');
+ const [year,month]=match.slice(1).map(Number);
+ const total=new Date(Date.UTC(year,month,0)).getUTCDate();
+ const existing=(schedule?.months||[]).flatMap(item=>item.days||[]).filter(day=>/^\d{4}-\d{2}-\d{2}$/.test(day.date)).sort((a,b)=>a.date.localeCompare(b.date));
+ if(!existing.length)throw new Error('Não há dias cadastrados para usar como base. Crie uma escala em branco primeiro.');
+ const weekday=['dom.','seg.','ter.','qua.','qui.','sex.','sáb.'];
+ const days=Array.from({length:total},(_,index)=>{
+  const date=`${monthKey}-${String(index+1).padStart(2,'0')}`;
+  const target=dateFromISO(date);
+  let template=null;
+  for(let offset=14;offset<=existing.length*14+370&&!template;offset+=14){
+   const sourceDate=addScheduleDays(date,-offset);
+   template=existing.find(day=>day.date===sourceDate)||null;
+  }
+  if(!template){
+   const dayOfWeek=target.getUTCDay();
+   template=[...existing].reverse().find(day=>dateFromISO(day.date).getUTCDay()===dayOfWeek)||null;
+  }
+  if(!template)return {date,weekday:weekday[target.getUTCDay()],morningOff:'',morningCash:'',morningStation:'',afternoonOff:'',afternoonCash:'',afternoonStation:'',vacation:''};
+  return {...template,date,weekday:weekday[target.getUTCDay()],vacation:''};
+ });
+ const label=new Date(Date.UTC(year,month-1,1)).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+ return {key:monthKey,label,notes:['Sugestão baseada na repetição do ciclo de 14 dias. Revise férias, feriados, trocas e cobertura antes de publicar.'],days};
+}
+
 export function getScheduleWarnings(schedule,focusedMonthKey){
  const days=(schedule?.months||[]).flatMap(month=>month.days||[]).filter(day=>/^\d{4}-\d{2}-\d{2}$/.test(day.date)).sort((a,b)=>a.date.localeCompare(b.date));
  const focusedDates=new Set((schedule?.months||[]).find(month=>month.key===focusedMonthKey)?.days?.map(day=>day.date)||[]);
  const warnings=[];
  for(const day of days){
   if(!focusedDates.has(day.date))continue;
+  for(const [shift,cash,station] of [['manhã','morningCash','morningStation'],['tarde','afternoonCash','afternoonStation']]){
+   const closed=value=>/fechad[oa]s?/i.test(String(value||''));
+   if(closed(day[cash])&&closed(day[station]))continue;
+   for(const [role,key] of [['Caixa',cash],['Pista',station]])if(!String(day[key]||'').trim())warnings.push({id:`coverage:${day.date}:${shift}:${role}`,type:'coverage',date:day.date,message:`${shift[0].toUpperCase()+shift.slice(1)} de ${formatDate(day.date)} está sem responsável de ${role}.`});
+  }
   for(const employee of schedule?.employees||[]){
    const status=employeeDayStatus(day,employee);
    if(status.conflict){
