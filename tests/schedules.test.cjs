@@ -123,4 +123,8 @@ test('Editor do dia mostra funcionários dos turnos como botões reposicionávei
  assert.match(convenience,/shiftRows\(day\[key\]\)/);
  assert.match(convenience,/rows\[index\]\.name,rows\[next\]\.name/);
  assert.match(convenience,/row\.prefix\+row\.name/);
+ assert.match(convenience,/Trocar de turno/);
+ assert.match(convenience,/Trocar para esta faixa/);
+ assert.match(convenience,/const swapShiftSlots=\(date,sourceKey,sourceIndex,targetKey,targetIndex\)/);
+ assert.match(convenience,/source\[sourceIndex\]\.name,target\[targetIndex\]\.name/);
 });
