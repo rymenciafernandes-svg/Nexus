@@ -115,6 +115,10 @@ test('Equipe da conveniência pode reorganizar nomes com controles para celular'
  assert.match(convenience,/Toque em um nome e use as setas para mudar a ordem/);
 });
 
+test('Nomes em folga têm contraste forte sobre o cartão amarelo',()=>{
+ assert.match(convenience,/key==='off'\?'!font-bold !text-slate-950'/);
+});
+
 test('Editor do dia mostra funcionários dos turnos como botões reposicionáveis',()=>{
  assert.match(convenience,/const shiftRows=value=>/);
  assert.match(convenience,/Mover \$\{row\.name\} para cima/);
