@@ -114,3 +114,11 @@ test('Equipe da conveniência pode reorganizar nomes com controles para celular'
  assert.match(convenience,/employees\[index\],employees\[next\]/);
  assert.match(convenience,/Toque em um nome e use as setas para mudar a ordem/);
 });
+
+test('Editor do dia mostra funcionários dos turnos como botões reposicionáveis',()=>{
+ assert.match(convenience,/const shiftRows=value=>/);
+ assert.match(convenience,/Mover \$\{row\.name\} para cima/);
+ assert.match(convenience,/Mover \$\{row\.name\} para baixo/);
+ assert.match(convenience,/const moveShiftRow=\(date,key,index,direction\)/);
+ assert.match(convenience,/shiftRows\(day\[key\]\)/);
+});
