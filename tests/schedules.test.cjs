@@ -51,3 +51,15 @@ test('Validador sinaliza mais de duas folgas no ciclo de quarta a terça',()=>{
  assert.match(insights,/quarta a terça/);
  assert.match(screen,/Salvar mesmo assim/);
 });
+
+test('A escala oferece semana, lista, navegação e detalhes por dia',()=>{
+ assert.match(screen,/viewMode==='week'/);
+ assert.match(screen,/aria-label="Semana anterior"/);
+ assert.match(screen,/aria-label="Próxima semana"/);
+ assert.match(screen,/Ver detalhes do dia/);
+});
+
+test('Alertas do assistente separam conflitos de avisos para revisar',()=>{
+ assert.match(screen,/Conflitos/);
+ assert.match(screen,/Avisos para revisar/);
+});
