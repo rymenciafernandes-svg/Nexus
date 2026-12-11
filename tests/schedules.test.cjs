@@ -127,4 +127,9 @@ test('Editor do dia mostra funcionários dos turnos como botões reposicionávei
  assert.match(convenience,/Trocar para esta faixa/);
  assert.match(convenience,/const swapShiftSlots=\(date,sourceKey,sourceIndex,targetKey,targetIndex\)/);
  assert.match(convenience,/source\[sourceIndex\]\.name,target\[targetIndex\]\.name/);
+ assert.match(convenience,/Adicionar pessoa neste turno/);
+ assert.match(convenience,/Adicionar ao turno/);
+ assert.match(convenience,/type="time"/);
+ assert.match(convenience,/const addPersonToShift=\(\)/);
+ assert.match(convenience,/O horário final precisa ser depois do horário inicial/);
 });
