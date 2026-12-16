@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {CalendarDays,CalendarRange,ChevronLeft,ChevronRight,Save,Plus,UserRound,RotateCcw,List,ChevronDown,Printer,Pencil,ArrowUp,ArrowDown,ArrowLeftRight} from 'lucide-react';
 import {supabase} from '../lib/supabase';
-import {addScheduleDays,cycleStartForDate,employeeDayStatus as postoStatus,employeeIsListed,getScheduleWarnings,suggestMonthFromCycle} from '../lib/scheduleInsights.mjs';
+import {addScheduleDays,cycleStartForDate,employeeDayStatus as postoStatus,employeeIsListed,suggestMonthFromCycle} from '../lib/scheduleInsights.mjs';
 function printRoster(doc,heading,days,names){
  const svg=(parent,tag,attrs,value)=>{
   const node=doc.createElementNS('http://www.w3.org/2000/svg',tag)
@@ -136,27 +136,78 @@ function employeeMonthSummary(days,name){
  return {working:all.filter(x=>x.roles.length).length,off:all.filter(x=>x.off).length,vacation:all.filter(x=>x.vacation).length,conflicts:all.filter(x=>x.conflict).length}
 }
 function warnings(data,key,shop,week){
- if(!shop)return getScheduleWarnings(data,key)
- const result=[],counts=new Map()
- function warn(message,type='coverage'){result.push({message,type,id:result.length})}
+ const result=[],cycles=new Map(),sundays=new Map()
+ const warn=(type,date,who,tip)=>result.push({type,date,id:[type,date,who].join('|'),message:dateLabel(date)+' · '+who+' — '+tip})
+ const missing=v=>!String(v||'').trim()||/^(?:—|-|pendente|a definir|sem cobertura)|confirmar/i.test(v.trim())
+ const month=data.months.find(m=>m.key===key)
+ if(!month?.days.length)return []
+ const full=new Set(month.days.map(d=>d.date)).size===daysInMonth(key)
+ const starts=new Set(month.days.map(d=>week(d.date)))
  for(const day of data.months.flatMap(m=>m.days)){
-  const focus=day.date.startsWith(key),date=dateLabel(day.date)
-  if(focus){
-   for(const k of ['morningShift','afternoonShift']){
-    if(!day[k]?.trim()||/confirmar/i.test(day[k]))warn(date+' • Confira a cobertura da '+(k==='morningShift'?'manhã':'tarde'))
+  const date=day.date,start=week(date)
+  if(!starts.has(start))continue
+  const focus=date.startsWith(key)
+  const closed=shop?[day.morningShift,day.afternoonShift].every(v=>/fechad/i.test(v)):[day.morningCash,day.afternoonCash].every(v=>/fechad/i.test(v))
+  if(focus&&!closed){
+   for(const k of ['morning','afternoon']){
+    const label=k==='morning'?'Manhã':'Tarde'
+    if(shop){
+     if(missing(day[k+'Shift']))warn('coverage',date,label,'Defina a equipe do turno.')
+    }else{
+     if(missing(day[k+'Cash']))warn('cash',date,label,'Defina quem cobre o caixa.')
+     else if(!/fechad/i.test(day[k+'Cash'])&&!data.employees.some(n=>employeeIsListed(day[k+'Cash'],n)))warn('cash',date,label,'Confira o nome indicado para o caixa.')
+     if(missing(day[k+'Station']))warn('coverage',date,label,'Confira a cobertura da pista.')
+    }
    }
-   if(/confirmar/i.test(day.support))warn(date+' • Apoio a confirmar')
+   if(shop&&/confirmar/i.test(day.support))warn('coverage',date,'Apoio','Escolha quem fará a cobertura.')
   }
   for(const name of data.employees){
    const st=employeeDayStatus(day,name)
-   if(focus&&st.conflict)warn(date+' • '+name+' tem registros incompatíveis.','conflict')
-   if(st.off){const id=name+' '+week(day.date);const count=counts.get(id)||{n:0,focus:false,name,start:week(day.date)};count.n++;count.focus||=focus;counts.set(id,count)}
+   const off=st.off||(!st.vacation&&[day.morningOff,day.afternoonOff].some(v=>/^folga coletiva$/i.test(v?.trim())))
+   const work=st.roles.length>0
+   const conflict=work&&(off||st.vacation)
+   if(focus&&!closed){
+    if(conflict)warn('conflict',date,name,'Trabalho em '+(st.vacation?'férias':'folga')+' ('+st.roles.join(', ')+'). Confirme a ausência e redistribua o turno.')
+    else if(!work&&!off&&!st.vacation)warn('missing',date,name,'Sem registro. Informe turno, folga ou férias.')
+    else if(shop&&st.roles.includes('Manhã')&&st.roles.includes('Tarde'))warn('double',date,name,'Confira os dois turnos.')
+    if(new Date(date+'T12:00:00Z').getUTCDay()===0&&!st.vacation){
+     const list=sundays.get(name)||[]
+     list.push({date,off:off&&!work})
+     sundays.set(name,list)
+    }
+   }
+   const id=start+'|'+name
+   const c=cycles.get(id)||{name,start,n:0,off:0,work:0,skip:false}
+   c.n++;c.off+=Number(off);c.work+=Number(work)
+   c.skip||=closed||st.vacation||conflict
+   if(focus&&!c.date)c.date=date
+   cycles.set(id,c)
   }
  }
- for(const c of counts.values())if(c.focus&&c.n>2)warn(c.name+' tem '+c.n+' folgas na semana de '+dateLabel(c.start))
+ for(const c of cycles.values())if(c.n===7&&!c.skip&&(c.off!==2||c.work!==5))
+  warn('cycle',c.date,c.name,'Ciclo de '+dateLabel(c.start)+' com '+c.work+' dias de trabalho e '+c.off+' de folga. Revise o 5x2.')
+ if(full)for(const [name,list] of sundays){
+  const n=list.filter(x=>x.off).length
+  if(n!==1)warn('sunday',list[0].date,name,n+' domingos de folga no mês. Revise o rodízio para garantir um por pessoa.')
+ }
  return result
 }
-
+function newAbsenceConflicts(draft,original){
+ const old=new Map((original?.months||[]).flatMap(m=>m.days).map(d=>[d.date,d]))
+ const issues=[]
+ for(const d of draft.months.flatMap(m=>m.days)){
+  const before=old.get(d.date)
+  if(before&&JSON.stringify(before)===JSON.stringify(d)&&JSON.stringify(original.employees)===JSON.stringify(draft.employees))continue
+  for(const name of draft.employees){
+   const p=employeeDayStatus(d,name)
+   if(!p.roles.length||!(p.off||p.vacation))continue
+   const prev=before&&employeeDayStatus(before,name)
+   if(prev&&prev.off===p.off&&prev.vacation===p.vacation&&p.roles.every(r=>prev.roles.includes(r)))continue
+   issues.push(name+' em '+dateLabel(d.date))
+  }
+ }
+ return issues
+}
 const fields=[
  {key:'morningOff',label:'Folgas do rodízio',kind:'off'},
  {key:'morningCash',label:'Caixa'},
@@ -204,6 +255,8 @@ export default function NexusSchedules({companyId,companyName,companyRole,userId
  const selectedWeekDays=useMemo(()=>activeWeekStart?allScheduleDays.filter(day=>day.date>=activeWeekStart&&day.date<=activeWeekEnd):[],[allScheduleDays,activeWeekStart,activeWeekEnd]);
  const calendarCells=useMemo(()=>{const days=currentMonth?.days||[];if(!days.length)return [];const first=new Date(days[0].date+'T00:00:00Z');const offset=(first.getUTCDay()+6)%7;const cells=[...Array(offset).fill(null),...days];while(cells.length%7)cells.push(null);return cells;},[currentMonth]);
  const visibleDays=useMemo(()=>{let rows=viewMode==='week'?selectedWeekDays:(currentMonth?.days||[]);if(editingDate)return allScheduleDays.filter(d=>d.date===editingDate);if(selectedEmployee){rows=rows.filter(day=>{const status=employeeDayStatus(day,selectedEmployee);return status.status!=='unknown'&&(employeeStatusFilter==='all'||status.status===employeeStatusFilter);});}if(!employeeQuery.trim())return rows;const q=employeeQuery.trim().toLocaleLowerCase('pt-BR');return rows.filter(d=>[d.off,d.support,d.morningShift,d.afternoonShift,d.morningOff,d.morningCash,d.morningStation,d.afternoonOff,d.afternoonCash,d.afternoonStation,d.vacation].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(q)));},[editingDate,currentMonth,selectedWeekDays,viewMode,employeeQuery,selectedEmployee,employeeStatusFilter]);
+ const [review,setReview]=useState(false)
+ const allReviews=useMemo(()=>review&&!editing&&draft?draft.months.map(m=>({key:m.key,items:warnings(draft,m.key,shop,week)})):[],[review,editing,draft,shop])
  const scheduleWarnings=useMemo(()=>editing&&draft?warnings(draft,monthKey,shop,week):[],[draft,editing,monthKey,editingDate]);
  const conflictWarnings=scheduleWarnings.filter(w=>w.type==='conflict');
  const attentionWarnings=scheduleWarnings.filter(w=>w.type!=='conflict');
@@ -216,7 +269,7 @@ export default function NexusSchedules({companyId,companyName,companyRole,userId
  const transferShiftPerson=(date,sourceKey,sourceIndex,targetKey)=>{const day=currentMonth?.days.find(item=>item.date===date),source=shiftRows(day?.[sourceKey]),target=shiftRows(day?.[targetKey]);if(!source||!target||!source[sourceIndex])return;const person=source[sourceIndex],interval=nextBreakInterval(day[targetKey],targetKey);if(!interval){setError('Não há um intervalo livre de uma hora neste turno.');return}if(target.some(row=>row.name.trim().toLocaleLowerCase('pt-BR')===person.name.trim().toLocaleLowerCase('pt-BR'))){setError('Essa pessoa já está no turno de destino.');return}source.splice(sourceIndex,1);target.push({prefix:`${interval} `,name:person.name});target.sort((a,b)=>a.prefix.localeCompare(b.prefix));setDraft(old=>({...old,months:old.months.map(month=>month.key!==monthKey?month:{...month,days:month.days.map(item=>item.date===date?{...item,[sourceKey]:source.map(row=>row.prefix+row.name).join('\n'),[targetKey]:target.map(row=>row.prefix+row.name).join('\n')}:item)})}));setMovingSlot(null);setError('')};
  const addPersonToShift=()=>{if(!addingShift||!newShiftEmployee)return;const day=currentMonth?.days.find(item=>item.date===addingShift.date),rows=shiftRows(day?.[addingShift.key]);if(!rows)return;const interval=nextBreakInterval(day[addingShift.key],addingShift.key);if(!interval){setError('Não há um intervalo livre de uma hora neste turno.');return}if(rows.some(row=>row.name.trim().toLocaleLowerCase('pt-BR')===newShiftEmployee.trim().toLocaleLowerCase('pt-BR'))){setError('Essa pessoa já aparece neste turno.');return}const all=[...rows,{prefix:`${interval} `,name:newShiftEmployee}].sort((a,b)=>a.prefix.localeCompare(b.prefix));updateDay(addingShift.date,addingShift.key,all.map(row=>row.prefix+row.name).join('\n'));setAddingShift(null);setNewShiftEmployee('');setError('')};
  const moveEmployee=(name,direction)=>setDraft(old=>{const employees=[...(old?.employees||[])],index=employees.indexOf(name),next=index+direction;if(index<0||next<0||next>=employees.length)return old;[employees[index],employees[next]]=[employees[next],employees[index]];return {...old,employees}});
- const save=async(forceWarnings=false)=>{if(!selected||!canManage||busy)return;if(scheduleWarnings.length&&!forceWarnings){setConfirmSaveWithWarnings(true);requestAnimationFrame(()=>document.getElementById(shop?'shop-warnings':'station-warnings')?.scrollIntoView({block:'center'}));return;}setBusy(true);setError('');setMessage('');setConfirmSaveWithWarnings(false);try{const changes={schedule_data:draft,updated_at:new Date().toISOString()};
+ const save=async(forceWarnings=false)=>{if(!selected||!canManage||busy)return;const blocked=newAbsenceConflicts(draft,persisted?.schedule_data);if(blocked.length){setError('Corrija trabalho em dia de folga ou férias antes de salvar. '+blocked.slice(0,5).join(' • '));setConfirmSaveWithWarnings(false);return}if(scheduleWarnings.length&&!forceWarnings){setConfirmSaveWithWarnings(true);requestAnimationFrame(()=>document.getElementById(shop?'shop-warnings':'station-warnings')?.scrollIntoView({block:'center'}));return;}setBusy(true);setError('');setMessage('');setConfirmSaveWithWarnings(false);try{const changes={schedule_data:draft,updated_at:new Date().toISOString()};
  if(pending)Object.assign(changes,{start_date:selected.start_date,end_date:selected.end_date,title:selected.title});
  const table=supabase.from('nexus_work_schedules');
  const {data:saved,error:e}=!persisted
@@ -273,9 +326,15 @@ export default function NexusSchedules({companyId,companyName,companyRole,userId
     <div className="flex flex-wrap items-center gap-2"><input className="field min-w-48 flex-1" placeholder="Filtrar dias por funcionário ou anotação" value={employeeQuery} onChange={e=>setEmployeeQuery(e.target.value)}/><span className="small">{visibleDays.length} dias exibidos</span><div className="flex flex-wrap rounded-lg border border-[var(--nx-line)] p-1" role="group" aria-label="Visualização da escala"><button type="button" aria-pressed={viewMode==='month'} className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-sm ${viewMode==='month'?'bg-nexus-900 text-white':''}`} onClick={()=>{setViewMode('month');setExpandedDate('')}}><CalendarDays size={16}/>Mês</button><button type="button" aria-pressed={viewMode==='week'} className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-sm ${viewMode==='week'?'bg-nexus-900 text-white':''}`} onClick={()=>{setViewMode('week');setExpandedDate('')}}><CalendarRange size={16}/>Semana</button><button type="button" aria-pressed={viewMode==='list'} className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-sm ${viewMode==='list'?'bg-nexus-900 text-white':''}`} onClick={()=>{setViewMode('list');setExpandedDate('')}}><List size={16}/>Lista</button></div></div>
     {!editingDate&&viewMode==='week'&&activeWeekStart&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--nx-line)] p-2"><button type="button" className="secondary !px-3 !py-2" aria-label="Semana anterior" disabled={activeWeekIndex<=0} onClick={()=>{setWeekStart(monthWeekStarts[activeWeekIndex-1]);setExpandedDate('')}}><ChevronLeft size={18}/></button><p className="text-sm font-semibold">{dateLabel(activeWeekStart)} a {dateLabel(activeWeekEnd)} <span className="small font-normal">· ciclo {shop?'segunda a domingo':'quarta a terça'}</span></p><button type="button" className="secondary !px-3 !py-2" aria-label="Próxima semana" disabled={activeWeekIndex>=monthWeekStarts.length-1} onClick={()=>{setWeekStart(monthWeekStarts[activeWeekIndex+1]);setExpandedDate('')}}><ChevronRight size={18}/></button></div>}
     <div className="flex flex-wrap gap-2"><span className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-300 px-3 py-1 text-xs font-semibold text-slate-950"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-950"/>Folga</span><span className="inline-flex items-center gap-2 rounded-full border border-emerald-400 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-200">Turno de trabalho</span><span className="inline-flex items-center gap-2 rounded-full border border-sky-400 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-200">Férias</span></div>
-    {editing&&<div id={shop?'shop-warnings':'station-warnings'} className={`nxs-no-print rounded-lg border p-3 ${scheduleWarnings.length?'border-amber-400 bg-amber-400/10':'border-emerald-500/30 bg-emerald-500/5'}`}><p className="font-semibold">{scheduleWarnings.length?`O Nexus encontrou ${scheduleWarnings.length} ponto(s) para revisar.`:'Nenhum conflito de folga ou turno encontrado neste mês.'}</p>{conflictWarnings.length>0&&<div className="mt-3 rounded-md border border-red-400/40 bg-red-500/5 p-3"><p className="font-semibold text-red-200">Conflitos</p><ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{conflictWarnings.slice(0,5).map(w=><li key={w.id}>{w.message}</li>)}</ul>{conflictWarnings.length>5&&<p className="small mt-1">E mais {conflictWarnings.length-5} conflito(s).</p>}</div>}{attentionWarnings.length>0&&<div className="mt-3 rounded-md border border-amber-400/40 p-3"><p className="font-semibold text-amber-200">Avisos para revisar</p><ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{attentionWarnings.slice(0,5).map(w=><li key={w.id}>{w.message}</li>)}</ul>{attentionWarnings.length>5&&<p className="small mt-1">E mais {attentionWarnings.length-5} aviso(s).</p>}</div>}{confirmSaveWithWarnings&&<div className="mt-3 rounded-md border border-amber-400/50 p-3"><p className="text-sm">Confira os conflitos e avisos antes de salvar. Se estiverem corretos, você pode confirmar mesmo assim.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="secondary" onClick={()=>setConfirmSaveWithWarnings(false)}>Voltar e revisar</button><button type="button" className="primary" onClick={()=>save(true)} disabled={busy}>Salvar mesmo assim</button></div></div>}</div>}
+    {editing&&<div id={shop?'shop-warnings':'station-warnings'} className={`nxs-no-print rounded-lg border p-3 ${scheduleWarnings.length?'border-amber-400 bg-amber-400/10':'border-emerald-500/30 bg-emerald-500/5'}`}><p className="font-semibold">{scheduleWarnings.length?`O Nexus encontrou ${scheduleWarnings.length} ponto(s) para revisar.`:'Nenhum conflito de folga ou turno encontrado neste mês.'}</p>{conflictWarnings.length>0&&<div className="mt-3 rounded-md border border-red-400/40 bg-red-500/5 p-3"><p className="font-semibold text-red-200">Conflitos</p><ul className="mt-1 max-h-64 overflow-y-auto list-disc space-y-1 pl-5 text-sm">{conflictWarnings.map(w=><li key={w.id}>{w.message}</li>)}</ul></div>}{attentionWarnings.length>0&&<div className="mt-3 rounded-md border border-amber-400/40 p-3"><p className="font-semibold text-amber-200">Avisos para revisar</p><ul className="mt-1 max-h-64 overflow-y-auto list-disc space-y-1 pl-5 text-sm">{attentionWarnings.map(w=><li key={w.id}>{w.message}</li>)}</ul></div>}{confirmSaveWithWarnings&&<div className="mt-3 rounded-md border border-amber-400/50 p-3"><p className="text-sm">Revise os avisos. Novos conflitos de trabalho com folga ou férias bloqueiam o salvamento.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="secondary" onClick={()=>setConfirmSaveWithWarnings(false)}>Voltar e revisar</button><button type="button" className="primary" onClick={()=>save(true)} disabled={busy}>Salvar mesmo assim</button></div></div>}</div>}
     </>}
    </div>
+   {selected&&currentMonth&&!editing&&<div className="nxs-no-print panel p-4">
+ <button className="secondary" aria-expanded={review} onClick={()=>setReview(!review)}>{review?'Fechar revisão':'Revisar todos os meses'}</button>
+ {review&&<div className="mt-3 space-y-2"><p className="small">Confira os avisos antes de editar. Ciclos completos que atravessam dois meses aparecem nos dois. A revisão usa a meta de um domingo de folga por pessoa em cada mês completo.</p>
+ {allReviews.map(m=><details key={m.key}><summary className="cursor-pointer py-2">{monthLabel(m.key)} · {m.items.filter(w=>w.type==='conflict').length} conflitos · {m.items.filter(w=>w.type!=='conflict').length} avisos</summary>
+ <ul className="max-h-72 overflow-y-auto text-sm space-y-2">{m.items.map(w=><li key={w.id}>{w.type==='conflict'&&<strong>Conflito · </strong>}{w.message}</li>)}</ul></details>)}</div>}
+ </div>}
    {selected&&currentMonth&&<><div className="nxs-print-header mb-3 hidden"><h1 className="text-2xl font-bold">{selected.title}</h1><p>{selectedEmployee?`Funcionário: ${selectedEmployee} · `:''}{currentMonth.label||monthLabel(monthKey)}{viewMode==='week'&&activeWeekStart?` · ${dateLabel(activeWeekStart)} a ${dateLabel(activeWeekEnd)}`:''}</p><hr className="my-2"/></div>
     {viewMode==='month'&&<div className="overflow-x-auto pb-2 nxs-no-print"><div className="min-w-[840px]"><div className="grid grid-cols-7 gap-2 mb-2">{['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(name=><div className="px-2 py-1 text-center text-xs font-semibold uppercase tracking-wide text-[var(--nx-muted)]" key={name}>{name}</div>)}</div><div className="grid grid-cols-7 gap-2">{calendarCells.map((day,index)=>{if(!day)return <div key={`empty-${index}`} aria-hidden="true"/>;const person=selectedEmployee?employeeDayStatus(day,selectedEmployee):null;const filtered=visibleDays.some(item=>item.date===day.date);const off=[day.off,day.morningOff,day.afternoonOff].filter(value=>String(value||'').trim()&&value!=='—');const selected=expandedDate===day.date;const tint=person?.conflict?'border-red-400 bg-red-500/10':person?.status==='off'?'border-amber-300 bg-amber-300 text-slate-950':person?.status==='vacation'?'border-sky-400 bg-sky-500/10':person?.roles?.length?'border-emerald-400 bg-emerald-500/5':'border-[var(--nx-line)]';return <button type="button" key={day.date} onClick={()=>setExpandedDate(old=>old===day.date?'':day.date)} aria-pressed={selected} aria-label={`${dateLabel(day.date)}${off.length?`, folga: ${off.join(', ')}`:''}`} className={`min-h-32 rounded-lg border p-2 text-left transition-colors hover:border-nexus-400 ${tint} ${selected?'ring-2 ring-nexus-400':''} ${!filtered?'opacity-60':''}`}><div className="flex items-center justify-between gap-1"><strong className="text-sm">{Number(day.date.slice(-2))}</strong>{person&&<span className="rounded-full border border-current px-1.5 py-0.5 text-[10px] font-bold">{person.status==='off'?'FOLGA':person.status==='vacation'?'FÉRIAS':person.status==='working'?'TRABALHO':'—'}</span>}</div>{selectedEmployee?<div className="mt-2 space-y-1 text-xs"><p className="line-clamp-2">{person.roles.length?person.roles.join(', '):person.off?'Folga '+person.offSlots.join(' e '):person.vacation?'Férias':'Sem registro'}</p>{person.conflict&&<span className="font-bold">Conflito de turno</span>}</div>:<div className="mt-2 space-y-1 text-xs"><p className="line-clamp-2"><strong>Folga:</strong> {off.join(', ')||'—'}</p>{shop?<p className="whitespace-pre-line">{day.morningShift}<br/>{day.afternoonShift}</p>:<><p className="truncate" title={`Caixa manhã: ${day.morningCash||'—'}; tarde: ${day.afternoonCash||'—'}`}><strong>Caixa:</strong> {day.morningCash||'—'} / {day.afternoonCash||'—'}</p><p className="truncate" title={`Pista manhã: ${day.morningStation||'—'}; tarde: ${day.afternoonStation||'—'}`}><strong>Pista:</strong> {day.morningStation||'—'} / {day.afternoonStation||'—'}</p></>}{day.vacation&&day.vacation!=='—'&&<p className="truncate font-semibold text-sky-200">Férias: {day.vacation}</p>}</div>}</button>})}</div></div><p className="small mt-2">Selecione um dia para abrir ou editar os detalhes.</p></div>}
     {viewMode==='month'&&expandedDate&&<p className="nxs-no-print small">Detalhes de {dateLabel(expandedDate)}</p>}
