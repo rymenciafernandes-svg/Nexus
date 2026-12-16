@@ -2,6 +2,74 @@ import {useEffect,useMemo,useState} from 'react';
 import {CalendarDays,CalendarRange,ChevronLeft,ChevronRight,Save,Plus,UserRound,RotateCcw,List,ChevronDown,Printer,Pencil,ArrowUp,ArrowDown,ArrowLeftRight} from 'lucide-react';
 import {supabase} from '../lib/supabase';
 import {addScheduleDays,cycleStartForDate,employeeDayStatus as postoStatus,employeeIsListed,getScheduleWarnings,suggestMonthFromCycle} from '../lib/scheduleInsights.mjs';
+function printMonth(cells, heading, employee, shop){
+ const frame=document.createElement('iframe')
+ frame.style.cssText='position:fixed;left:-200vw;top:0;width:1100px;height:800px;border:0'
+ frame.title='Calendário para impressão'
+ document.body.appendChild(frame)
+ const doc=frame.contentDocument, win=frame.contentWindow
+ doc.title=heading
+ doc.documentElement.lang='pt-BR'
+ const add=(parent,tag,value='',cls='')=>{
+  const el=doc.createElement(tag)
+  el.textContent=value
+  el.className=cls
+  parent.appendChild(el)
+  return el
+ }
+ add(doc.head,'style',`
+ @page{size:A4 landscape;margin:9mm}
+ *{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{margin:0;color:#10231e;font:8pt/1.16 Arial,sans-serif}
+ header{display:flex;justify-content:space-between;align-items:center;margin-bottom:3mm;font-size:14pt;font-weight:bold}
+ table{width:100%;table-layout:fixed;border-spacing:1mm}
+ th{background:#173e33;color:white;padding:1.5mm;text-transform:uppercase;font-size:8pt}
+ tr{break-inside:avoid}
+ td{vertical-align:top;border:1px solid #95aba4;border-radius:2mm;padding:1.5mm;overflow-wrap:anywhere}
+ td:empty{border:none}
+ section{display:flex;align-items:center;justify-content:space-between;font:bold 12pt Arial;margin-bottom:1mm}
+ strong{font-size:7pt;border:1px solid;border-radius:3mm;padding:0.6mm 1.4mm}
+ div{white-space:pre-line}
+ .off,.rest{background:#fcd451;color:#171508;font-weight:bold}
+ .rest{padding:.5mm;margin-bottom:.6mm}
+ .vacation{background:#cbeaff}
+ .working{border-color:#248061;background:#effaf5}
+ .alert{background:#ffd6cc}
+ .personal td{font-size:10pt;height:${Math.floor(158/(cells.length/7))}mm}
+ `)
+ const head=add(doc.body,'header')
+ add(head,'span',heading)
+ add(head,'span',employee||'Equipe completa')
+ const table=add(doc.body,'table','',employee?'personal':'')
+ const labels=add(add(table,'thead'),'tr')
+ for(const name of ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'])add(labels,'th',name)
+ const body=add(table,'tbody')
+ let row
+ cells.forEach((day,i)=>{
+  if(i%7===0)row=add(body,'tr')
+  const cell=add(row,'td')
+  if(!day)return
+  const bar=add(cell,'section',Number(day.date.slice(-2)))
+  if(employee){
+   const p=employeeDayStatus(day,employee)
+   cell.className=p.conflict?'alert':p.status
+   add(bar,'strong',p.conflict?'CONFLITO':({working:'TRABALHO',off:'FOLGA',vacation:'FÉRIAS'})[p.status]||'—')
+   add(cell,'div',[...p.roles,p.off?'Folga':'',p.vacation?'Férias':''].filter(Boolean).join(' · ')||'Sem registro')
+   return
+  }
+  const off=[day.off,day.morningOff,day.afternoonOff].filter(v=>v&&v!=='—')
+  if(off.length)add(cell,'div','Folga · '+off.join(', '),'rest')
+  for(const [key,label] of [['morning','Manhã'],['afternoon','Tarde']]){
+   add(cell,'b',label)
+   add(cell,'div',shop?day[key+'Shift']||'—':'Caixa '+(day[key+'Cash']||'—')+' · Pista '+(day[key+'Station']||'—'))
+  }
+  if(day.vacation&&day.vacation!=='—')add(cell,'div','Férias · '+day.vacation,'vacation')
+  if(day.support&&day.support!=='—')add(cell,'div','Apoio · '+day.support)
+ })
+ win.addEventListener('afterprint',()=>setTimeout(()=>frame.remove(),500),{once:true})
+ win.focus()
+ win.print()
+}
 function employeeDayStatus(day,name){
  if(day.morningShift===undefined)return postoStatus(day,name)
  const roles=[]
@@ -140,7 +208,7 @@ export default function NexusSchedules({companyId,companyName,companyRole,userId
 
  return <section className="nexus-schedules-print space-y-4 min-w-0">
   <style jsx global>{`@media print{.nxs-print-day{display:block!important}@page{size:landscape;margin:12mm}body *{visibility:hidden!important}body[data-nxs-print="posto"] .nexus-schedules-print,body[data-nxs-print="posto"] .nexus-schedules-print *,body[data-nxs-print="convenience"] .nexus-convenience-print,body[data-nxs-print="convenience"] .nexus-convenience-print *{visibility:visible!important}body[data-nxs-print="posto"] .nexus-schedules-print,body[data-nxs-print="convenience"] .nexus-convenience-print{position:absolute!important;inset:0!important;width:100%!important;padding:0!important;margin:0!important;color:#111!important;background:#fff!important;font-size:10pt!important}.nexus-schedules-print .panel,.nexus-schedules-print article,.nexus-schedules-print article>div,.nexus-schedules-print article label,.nexus-convenience-print .panel,.nexus-convenience-print article,.nexus-convenience-print article>div,.nexus-convenience-print article label{color:#111!important;background:#fff!important;border-color:#999!important;box-shadow:none!important;break-inside:avoid}.nexus-schedules-print .small,.nexus-schedules-print p,.nexus-schedules-print h2,.nexus-schedules-print h3,.nexus-schedules-print h4,.nexus-schedules-print span,.nexus-convenience-print .small,.nexus-convenience-print p,.nexus-convenience-print h2,.nexus-convenience-print h3,.nexus-convenience-print h4,.nexus-convenience-print span{color:#111!important}.nexus-schedules-print .nxs-no-print,.nexus-convenience-print .nxs-no-print,.nexus-schedules-print button,.nexus-convenience-print button,.nexus-schedules-print input,.nexus-convenience-print input,.nexus-schedules-print select,.nexus-convenience-print select,.nexus-schedules-print textarea,.nexus-convenience-print textarea{display:none!important}.nexus-schedules-print .nxs-print-header,.nexus-convenience-print .nxs-print-header{display:block!important}.nexus-schedules-print .grid,.nexus-convenience-print .grid{gap:8px!important}.nexus-schedules-print article,.nexus-convenience-print article{padding:10px!important}.nexus-schedules-print .text-slate-950,.nexus-convenience-print .text-slate-950{color:#111!important}}`}</style>
-  <div className="panel p-4 nxs-no-print"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold flex items-center gap-2"><CalendarDays size={21}/>{title}</h2><p className="small mt-1">Consulte e organize folgas, turnos, {shop?"intervalos, apoio":"caixa, pista"} e férias por dia.</p></div><div className="flex flex-wrap gap-2">{selected&&currentMonth&&!editing&&<button className="secondary flex items-center gap-2" onClick={()=>printSchedule('posto')}><Printer size={17}/>Imprimir / PDF</button>}{canManage&&<button className="primary flex items-center gap-2" onClick={()=>setEditing(true)} disabled={!selected||editing||busy}><CalendarDays size={17}/>Editar escala</button>}</div></div>{!canManage&&<p className="small mt-3">Acesso somente para consulta. Proprietários e administradores podem editar escalas.</p>}</div>
+  <div className="panel p-4 nxs-no-print"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold flex items-center gap-2"><CalendarDays size={21}/>{title}</h2><p className="small mt-1">Consulte e organize folgas, turnos, {shop?"intervalos, apoio":"caixa, pista"} e férias por dia.</p></div><div className="flex flex-wrap gap-2">{selected&&currentMonth&&!editing&&<button className="secondary flex items-center gap-2" onClick={()=>viewMode==='month'?printMonth(calendarCells,title+' · '+monthLabel(monthKey),selectedEmployee,shop):printSchedule('posto')}><Printer size={17}/>Imprimir / PDF</button>}{canManage&&<button className="primary flex items-center gap-2" onClick={()=>setEditing(true)} disabled={!selected||editing||busy}><CalendarDays size={17}/>Editar escala</button>}</div></div>{!canManage&&<p className="small mt-3">Acesso somente para consulta. Proprietários e administradores podem editar escalas.</p>}</div>
   {error&&<p role="alert" className="text-red-300">{error}</p>}{message&&<p role="status" className="text-nexus-300">{message}</p>}
   {loading?<div className="panel small">Carregando escalas…</div>:<>
    <div className="panel p-4 space-y-4 nxs-no-print"><div className="grid md:grid-cols-2 gap-3"><label className="text-sm">Escala<select className="field mt-1 w-full" disabled={editing} value={selected?.id||""} onChange={e=>chooseSchedule(e.target.value)}>{!schedules.length&&!pending&&<option value="">Nenhuma escala cadastrada</option>}{pending&&!persisted&&<option value="draft">{selected.title}</option>}{schedules.map(s=><option key={s.id} value={s.id}>{s.id===selected?.id?selected.title:s.title}</option>)}</select></label>{selected&&<label className="text-sm">Mês<select className="field mt-1 w-full" disabled={editing} value={monthKey} onChange={e=>setMonthKey(e.target.value)}>{draft.months.map(m=><option key={m.key} value={m.key}>{m.label||monthLabel(m.key)}</option>)}</select></label>}</div>
