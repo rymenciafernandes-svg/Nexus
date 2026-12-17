@@ -2,7 +2,7 @@ import BrazilMap from './BrazilMap'
 import {useEffect,useMemo,useState} from 'react'
 import Papa from 'papaparse'
 import {supabase} from '../../../lib/supabase'
-import {regions,evaluate,norm,median} from './market'
+import {regions,evaluate,norm,median,priceHistory} from './market'
 import {brl,percent} from './commerce'
 import {exportXlsx} from './exportCommerce'
 const options=a=>[...new Set(a.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(v=><option key={v}>{v}</option>)
@@ -41,6 +41,7 @@ function context(view,x,target){
  return text[view]||text.analysis
 }
 export default function Market({companyId,products,view,admin}){
+ const [codes,setCodes]=useState({})
  const main=view==='market'
  const [mapMode,setMapMode]=useState(false)
  const [open,setOpen]=useState(main),[geo,setGeo]=useState([]),[quotes,setQuotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0)
@@ -50,8 +51,12 @@ export default function Market({companyId,products,view,admin}){
  async function load(){
   setBusy(true);setError('')
   try{const all=[]
+   const result=await supabase.rpc('nexus_radar_codes',{p_company:companyId})
+   if(!live)return
+   if(result.error)setError('Códigos de barras indisponíveis. Use o nome do produto.')
+   setCodes(Object.fromEntries((result.data||[]).map(r=>[r.product_id,r.ean])))
    for(let i=0;;i+=500){
-    const {data,error}=await supabase.from('nexus_market_quotes').select('*').eq('company_id',companyId).order('id').range(i,i+499)
+    const {data,error}=await supabase.from('nexus_market_quotes').select('*').eq('company_id',companyId).gte('observed',new Date(Date.parse(today())-(filter.days-1)*86400000).toISOString().slice(0,10)).order('id').range(i,i+499)
     if(error)throw error
     if(!live)return
     all.push(...data);if(data.length<500)break
@@ -60,16 +65,18 @@ export default function Market({companyId,products,view,admin}){
   }catch(e){if(live)setError(e.message)}finally{if(live)setBusy(false)}
  }
  load();return()=>{live=false}
- },[open,revision,companyId])
+ },[open,revision,companyId,filter.days])
  const states=filter.region?regions[filter.region].split(' '):Object.values(regions).join(' ').split(' ')
  const places=useMemo(()=>[...geo,...quotes.map(q=>[q.uf,q.city,q.district])],[geo,quotes])
  const area=places.filter(([uf])=>filter.uf?uf===filter.uf:states.includes(uf))
  const geography=(label,k,index,rows)=><label className="min-w-0 text-sm">{label}<select className="field w-full mt-1" value={filter[k]?filter[k]+' / '+filter.uf:''} onChange={e=>{const value=e.target.value;set({...filter,uf:value?value.slice(-2):filter.uf,[k]:value.slice(0,-5),...(k==='district'?{city:''}:{})});if(mapMode&&product)pick(product.id);else pick('')}}><option value="">Todos</option>{options(rows.filter(r=>r[index]).map(r=>r[index]+' / '+r[0]))}</select></label>
  const stats=useMemo(()=>evaluate(quotes,products,{...filter,asOf:today()}),[quotes,products,filter])
- const match=p=>norm(p.code+' '+p.name).includes(norm(query))
+ const match=p=>norm(p.code+' '+p.name+' '+(codes[p.id]||'')).includes(norm(query))
  const list=stats.filter(x=>match(x.p))
  const product=products.find(p=>p.id===id)||list[0]?.p||products.find(match)
  const national=useMemo(()=>mapMode&&product?evaluate(quotes.filter(q=>q.product_id===product.id),[product],{days:filter.days,channel:filter.channel,asOf:today()})[0]?.rows||[]:[],[mapMode,quotes,product,filter.days,filter.channel])
+ const timeline=useMemo(()=>priceHistory(quotes,product,{...filter,asOf:today()}),[quotes,product,filter])
+ const covered=new Set(stats.map(x=>x.p.id))
  const current=stats.find(x=>x.p.id===product?.id)
  const local=places.filter(r=>r[0]===draft.uf)
  function parse(v){
@@ -92,13 +99,16 @@ export default function Market({companyId,products,view,admin}){
  return <section className="panel space-y-3 min-w-0">
  <button className="flex w-full flex-wrap justify-between gap-2 text-left font-semibold" onClick={()=>setOpen(!open)} aria-expanded={open}>Preços por comarca e região <span className="text-sm text-[var(--nx-shine)]">{open?'Recolher':'Comparar preços'}</span></button>
  {open&&<>
+ {main&&<div className="flex flex-wrap items-center justify-between gap-3">
+ <div><h3 className="font-semibold">Radar nacional de preços</h3><p className="small">Consulta diária às 07h10 de MS · Cardápios por nome, versão e volume. Busca por EAN via <a href="https://prices.openfoodfacts.org/" className="underline">Open Prices</a> para itens vinculados. ● indica produto com cotação.</p></div>
+ <button type="button" disabled={busy} className="secondary" onClick={()=>reload(v=>v+1)}>Recarregar dados</button></div>}
  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
  {select('Região','region',Object.keys(regions),{uf:'',district:'',city:''})}
  {select('Estado','uf',states,{district:'',city:''})}
  {geography('Comarca','district',2,area)}
  {geography('Município','city',1,area.filter(r=>!filter.district||norm(r[2])===norm(filter.district)))}
- <input className="field" aria-label="Pesquisar produto" placeholder="Nome ou código" value={query} onChange={e=>{search(e.target.value);pick('')}}/>
- <select className="field" aria-label="Produto" value={product?.id||''} onChange={e=>pick(e.target.value)}><option value="">Selecione</option>{products.filter(match).map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>
+ <input className="field" aria-label="Pesquisar produto" placeholder="Nome, código ou EAN" value={query} onChange={e=>{search(e.target.value);pick('')}}/>
+ <select className="field" aria-label="Produto" value={product?.id||''} onChange={e=>pick(e.target.value)}><option value="">Selecione</option>{products.filter(match).sort((a,b)=>Number(covered.has(b.id))-Number(covered.has(a.id))).map(p=><option key={p.id} value={p.id}>{covered.has(p.id)?"● ":""}{p.code} · {p.name}</option>)}</select>
  <select className="field" aria-label="Período" value={filter.days} onChange={e=>set({...filter,days:Number(e.target.value)})}>{[7,30,90,365].map(n=><option key={n} value={n}>Últimos {n} dias</option>)}</select>
  <select className="field" aria-label="Canal" value={filter.channel} onChange={e=>set({...filter,channel:e.target.value})}><option value="">Todos os canais</option><option value="menu">Cardápios</option><option value="other">Outras fontes</option></select>
  </div>
@@ -107,9 +117,13 @@ export default function Market({companyId,products,view,admin}){
  {mapMode&&!busy&&<BrazilMap national={national} product={product} filter={filter} rows={current?.rows||[]} onArea={(uf,region)=>{if(product)pick(product.id);set({...filter,uf,region,district:'',city:''})}}/>}
  {busy?<p>Carregando…</p>:current?<article className="space-y-3">
  <strong>{current.p.name}</strong>
+ <p className="small">{codes[product.id]?'EAN '+codes[product.id]+' · ':''}Última observação em {timeline[0]?.date.split('-').reverse().join('/')}</p>
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[['Preço Nexus',+product.price>0?brl(product.price):'—'],['Mediana observada',brl(current.ref)],['Nexus × mediana',percent(current.gap)],['Margem na mediana',percent(current.margin)]].map(([k,v])=><div key={k} className="rounded-xl p-3 bg-[var(--nx-field)]"><p className="small">{k}</p><strong className="text-lg">{v}</strong></div>)}</div>
  <label className="text-sm">Meta de margem (%) <input className="field" style={{width:92}} type="number" min="0" max="99" value={target} onChange={e=>setTarget(Math.min(99,Math.max(0,+e.target.value)))}/></label>
  <p>{context(view,current,target)}</p>
+ <details className="rounded-lg border border-[var(--nx-line)] p-3"><summary className="cursor-pointer font-semibold">Histórico regional · {timeline.length} dia(s) com preços</summary>
+ <p className="small my-2">Mediana das observações de cada dia. A composição das fontes pode mudar. Dias sem dados ficam fora do gráfico.</p>
+ <div className="max-h-64 overflow-auto">{timeline.map(t=><div className="flex gap-3 items-center text-sm py-1" key={t.date}><span>{t.date.split('-').reverse().join('/')}</span><div className="flex-1"><div className="bg-[var(--nx-shine)] rounded-full h-2" style={{width:t.ref/Math.max(...timeline.map(x=>x.ref))*100+'%'}}/></div><strong>{brl(t.ref)}</strong><span>({t.count})</span></div>)}</div></details>
  <p className="small">{current.rows.length} cotação(ões) · Último valor por fonte e município. {current.rows.length<3?'Amostra pequena. ':''}Cardápios podem incluir custos de entrega e serviço. Compare a mesma embalagem.</p>
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{[...new Set(current.rows.map(q=>q.district+' / '+q.uf))].map(key=>{
  const sample=current.rows.filter(q=>q.district+' / '+q.uf===key)
@@ -118,7 +132,7 @@ export default function Market({companyId,products,view,admin}){
  })}</div>
  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Município','Comarca','Fonte','Consulta','Preço','Nexus × fonte',''].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody>{current.rows.slice().sort((a,b)=>a.price-b.price).map(q=>{
  const url=q.source.match(/https?:\/\/\S+/i)?.[0]
- return <tr key={q.id} className="border-t border-[var(--nx-line)]">{[q.city+' / '+q.uf,q.district,url?<a className="underline" href={url} target="_blank" rel="noopener noreferrer">{q.source.replace(url,'').trim()||url}</a>:q.source,q.observed.split('-').reverse().join('/'),brl(q.price),+product.price>0?percent((product.price/q.price-1)*100):'—'].map((v,i)=><td key={i} className="p-2">{v}</td>)}<td>{admin&&<button disabled={busy} onClick={()=>window.confirm('Excluir somente esta cotação externa?')&&save(q.id,true)}>Excluir</button>}</td></tr>
+ return <tr key={q.id} className="border-t border-[var(--nx-line)]">{[q.city+' / '+q.uf,q.district,url?<a className="underline" href={url} target="_blank" rel="noopener noreferrer">{q.source.replace(url,'').trim()||url}</a>:q.source,q.observed.split('-').reverse().join('/'),brl(q.price),+product.price>0?percent((product.price/q.price-1)*100):'—'].map((v,i)=><td key={i} className="p-2">{v}</td>)}<td>{admin&&!q.source.includes("cardápio automático")&&!q.source.startsWith("Open Prices")&&<button disabled={busy} onClick={()=>window.confirm('Excluir somente esta cotação externa?')&&save(q.id,true)}>Excluir</button>}</td></tr>
  })}</tbody></table></div>
  </article>:<p>Sem cotação para este produto nos filtros selecionados. Nenhum preço foi estimado.</p>}
  {list.length>0&&<details open={main}><summary className="cursor-pointer">Comparativo de produtos ({list.length})</summary><div className="max-h-72 overflow-auto">{list.map(x=><button key={x.p.id} className="w-full flex flex-wrap justify-between gap-2 text-left py-2 border-b border-[var(--nx-line)]" onClick={()=>pick(x.p.id)}><span>{x.p.name}</span><span>{brl(x.lo)} a {brl(x.hi)} · {percent(x.gap)} · {x.rows.length} fontes</span></button>)}</div>

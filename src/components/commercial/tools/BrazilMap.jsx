@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import states from './brazilStates'
-import {regions,median} from './market'
+import {regions,median,shade} from './market'
 import {brl,percent} from './commerce'
 
 const colors={'Norte':'#f4d982','Nordeste':'#a8da99','Centro-Oeste':'#b8afe8','Sudeste':'#faa68e','Sul':'#81c7e9'}
@@ -8,6 +8,8 @@ const regionOf=id=>Object.keys(regions).find(k=>regions[k].split(' ').includes(i
 const labels={DF:[429,316],SE:[612,260],AL:[626,232],PB:[630,195],RN:[630,161],ES:[558,388],RJ:[531,445],PE:[546,208]}
 export default function BrazilMap({filter,product,rows,national=rows,onArea}){
  const [hover,focus]=useState('')
+ const [heat,setHeat]=useState(true)
+ const paint=id=>heat?shade(national,id,+product?.price):colors[regionOf(id)]
  const active=hover||filter.uf
  const label=states.find(s=>s.id===active)?.name||filter.region||'Brasil'
  const sample=hover&&hover!==filter.uf?national.filter(q=>q.uf===hover):active?rows.filter(q=>q.uf===active):rows
@@ -21,10 +23,12 @@ export default function BrazilMap({filter,product,rows,national=rows,onArea}){
  return <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(240px,1fr)]">
  <div className="rounded-2xl bg-[var(--nx-field)] p-3 border border-[var(--nx-line)]">
  <div className="flex flex-wrap gap-2 items-center justify-between"><strong>Brasil · {marked.size} de 27 UFs com preços</strong><button className="secondary" onClick={()=>{focus('');onArea('','')}}>Ver Brasil</button></div>
+ <div className="flex flex-wrap gap-2 my-2">{['Preço','Região'].map((v,i)=><button key={v} aria-pressed={heat===!i} className={heat===!i?'primary':'secondary'} onClick={()=>setHeat(!i)}>{v}</button>)}</div>
+ {heat&&<div className="flex flex-wrap gap-3 text-xs">{[['#81dab5','Abaixo'],['#f4d982','Igual'],['#faa68e','Acima'],['#bdc7cb','Sem comparação']].map(([c,v])=><span key={v}><span style={{color:c}}>■</span> {v}</span>)} · Mediana da UF em relação ao Nexus</div>}
  <svg viewBox="-10 -10 680 660" role="group" aria-label="Filtrar preços por unidade da federação" className="w-full mx-auto" style={{maxHeight:520}} onMouseLeave={()=>focus('')}>
  {states.map(({id,d,name})=>{
   const region=regionOf(id),selected=id===filter.uf
-  return <path key={id} d={d} fill={colors[region]} stroke="#132c28" strokeWidth={1.4} opacity={active===id?1:((filter.uf&&!selected)||(filter.region&&region!==filter.region))?0.37:1}
+  return <path key={id} d={d} fill={paint(id)} stroke="#132c28" strokeWidth={1.4} opacity={active===id?1:((filter.uf&&!selected)||(filter.region&&region!==filter.region))?0.37:1}
    role="button" tabIndex={0} aria-label={name+(marked.has(id)?' com cotação':' sem cotação')} aria-pressed={selected}
    className="cursor-pointer" onMouseEnter={()=>focus(id)} onMouseLeave={()=>focus('')} onFocus={()=>focus(id)} onBlur={()=>focus('')}
    onClick={()=>{choose(id);focus('')}} onKeyDown={e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();choose(id)}}}><title>{name+' · '+region}</title></path>
@@ -33,7 +37,7 @@ export default function BrazilMap({filter,product,rows,national=rows,onArea}){
  {states.map(({id,x,y})=>{
   const [a,b]=labels[id]||[x,y],outside=labels[id]&&id!=='PE'
   return <g key={id} className="cursor-pointer" aria-hidden="true" onClick={()=>{choose(id);focus('')}} onMouseEnter={()=>focus(id)} onMouseLeave={()=>focus('')}>
-   {outside&&<><path d={`M${x} ${y}L${a} ${b}`} stroke="var(--nx-ink)" strokeWidth="1.4"/><rect x={a-17} y={b-11} width="34" height="22" rx="7" fill={colors[regionOf(id)]}/></>}
+   {outside&&<><path d={`M${x} ${y}L${a} ${b}`} stroke="var(--nx-ink)" strokeWidth="1.4"/><rect x={a-17} y={b-11} width="34" height="22" rx="7" fill={paint(id)}/></>}
    <circle cx={a} cy={b} r={16} fill="#fff" fillOpacity="0" pointerEvents="all"/>
    <text x={a} y={b+5} fontSize="15" fontWeight="800" fill="#10221e" textAnchor="middle">{id}</text>
    {marked.has(id)&&<circle cx={a+15} cy={b-10} r="6" fill="#10221e" stroke="#fff" strokeWidth="2"/>}
@@ -48,10 +52,10 @@ export default function BrazilMap({filter,product,rows,national=rows,onArea}){
  <h3 className="text-xl font-bold">{label}</h3>
  {price!==null?<><div className="rounded-xl p-4 bg-[var(--nx-field)]"><p className="small">Mediana · {sample.length} cotação(ões)</p><strong className="text-3xl">{brl(price)}</strong>
  <p className="mt-2">Nexus {+product?.price>0?brl(product.price)+' · '+percent((product.price/price-1)*100):'sem preço'}</p></div>
- <p className="font-semibold">Mediana por município</p>
+ {sample.length<3&&<p className="small">Amostra pequena. Confira as fontes abaixo.</p>}<p className="font-semibold">Mediana por município</p>
  <div className="max-h-64 overflow-auto space-y-3">{cityPrices.map(r=><div key={r.city}><div className="flex justify-between gap-2 text-sm"><span>{r.city} ({r.count})</span><strong>{brl(r.value)}</strong></div><div className="h-1.5 rounded-full mt-1 bg-[var(--nx-field)]"><div className="rounded-full h-full bg-[var(--nx-shine)]" style={{width:r.value/cityPrices[cityPrices.length-1].value*100+'%'}}/></div></div>)}</div>
  </>:<p>Sem cotação neste recorte. Tente outro local, produto ou período.</p>}
- <p className="small">A seleção atualiza os filtros e a tabela. As cores representam regiões, não níveis de preço.</p>
+ <p className="small">A seleção atualiza os filtros e a tabela. {heat?'As cores usam a mediana da UF inteira no período e canal escolhidos.':'As cores representam regiões.'}</p>
  <p className="small">Mapa adaptado de <a className="underline" href="https://mapsvg.com/maps/brazil">MapSVG</a> e <a className="underline" href="https://github.com/VictorCazanave/svg-maps/tree/master/packages/brazil">Victor Cazanave</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
  </aside></div>
 }

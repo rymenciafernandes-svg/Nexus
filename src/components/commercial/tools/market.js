@@ -26,3 +26,18 @@ export function evaluate(quotes,products,{region,uf,district,city,days,channel,a
   return {p,rows,ref,gap,lo:Math.min(...prices),hi:Math.max(...prices),margin:+p.cost>0?(1-p.cost/ref)*100:null}
  }).sort((a,b)=>b.rows.length-a.rows.length||Math.abs(b.gap)-Math.abs(a.gap))
 }
+export function priceHistory(quotes,product,filter){
+ if(!product)return []
+ const dates=new Map()
+ for(const q of quotes)if(q.product_id===product.id){
+  if(!dates.has(q.observed))dates.set(q.observed,[])
+  dates.get(q.observed).push(q)
+ }
+ return [...dates].sort(([a],[b])=>b.localeCompare(a)).flatMap(([date,rows])=>
+  evaluate(rows,[product],filter).map(v=>({date,ref:v.ref,count:v.rows.length})))
+}
+export function shade(rows,uf,price){
+ const ref=median(rows.filter(r=>r.uf===uf).map(r=>Number(r.price)))
+ if(!ref||!(price>0))return '#bdc7cb'
+ return ref<price?'#81dab5':ref>price?'#faa68e':'#f4d982'
+}

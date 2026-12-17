@@ -51,3 +51,15 @@ test('Mapa nacional com 27 UFs, mediana municipal e seleção sem preço',()=>{
  assert(render('SP',[]).includes('Sem cotação neste recorte'))
  assert.deepEqual(tool('brazilStates').default.map(s=>s.id).sort(),Object.values(tool('market').regions).join(' ').split(' ').sort())
 })
+
+test('Radar: preço por UF, histórico e fontes sem cobertura',()=>{
+ const {shade,priceHistory}=tool('market')
+ const q={uf:'PA',product_id:'1',city:'Belém',district:'Belém',price:10,observed:'2026-12-16',source:'A'}
+ const rows=[q,{...q,observed:'2026-12-17',price:12}]
+ assert.equal(shade(rows,'PA',18),'#81dab5')
+ assert.equal(shade(rows,'SP',18),'#bdc7cb')
+ assert.equal(shade(rows,'PA',9),'#faa68e')
+ assert.equal(shade(rows,'PA',11),'#f4d982')
+ const history=priceHistory(rows,products[0],{uf:'PA',asOf:'2026-12-17',days:7})
+ assert.deepEqual(history.map(x=>x.ref),[12,10])
+})
