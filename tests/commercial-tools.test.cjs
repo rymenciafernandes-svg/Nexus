@@ -39,3 +39,15 @@ test('Brasil, regiões, comarcas e mediana por fonte',()=>{
  assert.equal(run({uf:'PR'}).length,0)
  assert.equal(median([]),null)
 })
+
+test('Mapa nacional com 27 UFs, mediana municipal e seleção sem preço',()=>{
+ require.extensions['.jsx']=require.extensions['.js']
+ const C=tool('BrazilMap').default
+ const national=[15,17].map(price=>({city:'Dourados',uf:'MS',price}))
+ const render=(uf,rows)=>renderToStaticMarkup(React.createElement(C,{filter:{uf},rows,national,product:products[0]}))
+ const html=render('MS',national)
+ assert.equal((html.match(/role="button"/g)||[]).length,27)
+ assert(html.includes('16,00')&&html.includes('Dourados')&&html.includes('Mato Grosso do Sul'))
+ assert(render('SP',[]).includes('Sem cotação neste recorte'))
+ assert.deepEqual(tool('brazilStates').default.map(s=>s.id).sort(),Object.values(tool('market').regions).join(' ').split(' ').sort())
+})

@@ -1,3 +1,4 @@
+import BrazilMap from './BrazilMap'
 import {useEffect,useMemo,useState} from 'react'
 import Papa from 'papaparse'
 import {supabase} from '../../../lib/supabase'
@@ -41,6 +42,7 @@ function context(view,x,target){
 }
 export default function Market({companyId,products,view,admin}){
  const main=view==='market'
+ const [mapMode,setMapMode]=useState(false)
  const [open,setOpen]=useState(main),[geo,setGeo]=useState([]),[quotes,setQuotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0)
  const [filter,set]=useState(empty),[query,search]=useState(''),[id,pick]=useState(''),[target,setTarget]=useState(30),[draft,edit]=useState({uf:'MS',city:'',district:'',source:'',price:'',observed:today()}),[pending,stage]=useState([])
  useEffect(()=>{if(!open)return;let live=true
@@ -62,11 +64,12 @@ export default function Market({companyId,products,view,admin}){
  const states=filter.region?regions[filter.region].split(' '):Object.values(regions).join(' ').split(' ')
  const places=useMemo(()=>[...geo,...quotes.map(q=>[q.uf,q.city,q.district])],[geo,quotes])
  const area=places.filter(([uf])=>filter.uf?uf===filter.uf:states.includes(uf))
- const geography=(label,k,index,rows)=><label className="min-w-0 text-sm">{label}<select className="field w-full mt-1" value={filter[k]?filter[k]+' / '+filter.uf:''} onChange={e=>{const value=e.target.value;set({...filter,uf:value?value.slice(-2):filter.uf,[k]:value.slice(0,-5),...(k==='district'?{city:''}:{})});pick('')}}><option value="">Todos</option>{options(rows.filter(r=>r[index]).map(r=>r[index]+' / '+r[0]))}</select></label>
+ const geography=(label,k,index,rows)=><label className="min-w-0 text-sm">{label}<select className="field w-full mt-1" value={filter[k]?filter[k]+' / '+filter.uf:''} onChange={e=>{const value=e.target.value;set({...filter,uf:value?value.slice(-2):filter.uf,[k]:value.slice(0,-5),...(k==='district'?{city:''}:{})});if(mapMode&&product)pick(product.id);else pick('')}}><option value="">Todos</option>{options(rows.filter(r=>r[index]).map(r=>r[index]+' / '+r[0]))}</select></label>
  const stats=useMemo(()=>evaluate(quotes,products,{...filter,asOf:today()}),[quotes,products,filter])
  const match=p=>norm(p.code+' '+p.name).includes(norm(query))
  const list=stats.filter(x=>match(x.p))
  const product=products.find(p=>p.id===id)||list[0]?.p||products.find(match)
+ const national=useMemo(()=>mapMode&&product?evaluate(quotes.filter(q=>q.product_id===product.id),[product],{days:filter.days,channel:filter.channel,asOf:today()})[0]?.rows||[]:[],[mapMode,quotes,product,filter.days,filter.channel])
  const current=stats.find(x=>x.p.id===product?.id)
  const local=places.filter(r=>r[0]===draft.uf)
  function parse(v){
@@ -85,7 +88,7 @@ export default function Market({companyId,products,view,admin}){
    stage([]);edit({...draft,price:''});reload(v=>v+1)
   }catch(e){setError(e.code==='23505'?'Cotação repetida para o mesmo produto, município, fonte e dia. Nenhum item do lote foi salvo.':e.message)}finally{setBusy(false)}
  }
- const select=(label,k,items,reset={})=><label className="min-w-0 text-sm">{label}<select className="field w-full mt-1" value={filter[k]} onChange={e=>{set({...filter,...reset,[k]:e.target.value});pick('')}}><option value="">Todos</option>{options(items)}</select></label>
+ const select=(label,k,items,reset={})=><label className="min-w-0 text-sm">{label}<select className="field w-full mt-1" value={filter[k]} onChange={e=>{set({...filter,...reset,[k]:e.target.value});if(mapMode&&product)pick(product.id);else pick('')}}><option value="">Todos</option>{options(items)}</select></label>
  return <section className="panel space-y-3 min-w-0">
  <button className="flex w-full flex-wrap justify-between gap-2 text-left font-semibold" onClick={()=>setOpen(!open)} aria-expanded={open}>Preços por comarca e região <span className="text-sm text-[var(--nx-shine)]">{open?'Recolher':'Comparar preços'}</span></button>
  {open&&<>
@@ -100,6 +103,8 @@ export default function Market({companyId,products,view,admin}){
  <select className="field" aria-label="Canal" value={filter.channel} onChange={e=>set({...filter,channel:e.target.value})}><option value="">Todos os canais</option><option value="menu">Cardápios</option><option value="other">Outras fontes</option></select>
  </div>
  <p className="small">Brasil · {geo.length} municípios na base geográfica · {stats.length} produtos com preços no recorte. As cotações podem cobrir apenas parte das localidades. <button className="underline" onClick={()=>{set(empty);pick('');search('')}}>Limpar filtros</button></p>
+ <div className="flex gap-2" role="group" aria-label="Visualização dos preços">{['Tabela','Mapa do Brasil'].map((name,i)=><button key={name} aria-pressed={mapMode===!!i} className={mapMode===!!i?'primary':'secondary'} onClick={()=>{if(product)pick(product.id);setMapMode(!!i)}}>{name}</button>)}</div>
+ {mapMode&&!busy&&<BrazilMap national={national} product={product} filter={filter} rows={current?.rows||[]} onArea={(uf,region)=>{if(product)pick(product.id);set({...filter,uf,region,district:'',city:''})}}/>}
  {busy?<p>Carregando…</p>:current?<article className="space-y-3">
  <strong>{current.p.name}</strong>
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[['Preço Nexus',+product.price>0?brl(product.price):'—'],['Mediana observada',brl(current.ref)],['Nexus × mediana',percent(current.gap)],['Margem na mediana',percent(current.margin)]].map(([k,v])=><div key={k} className="rounded-xl p-3 bg-[var(--nx-field)]"><p className="small">{k}</p><strong className="text-lg">{v}</strong></div>)}</div>
