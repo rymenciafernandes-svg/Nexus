@@ -25,3 +25,17 @@ test('Planos separados por empresa',()=>{
  const map=new Map();global.window={localStorage:{setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)}}
  try{const p=tool('planning');p.writeLocal('one','tasks',[1]);assert.deepEqual(p.readLocal('two','tasks',[]),[]);assert.deepEqual(p.readLocal('one','tasks',[]),[1])}finally{delete global.window}
 })
+
+test('Brasil, regiões, comarcas e mediana por fonte',()=>{
+ const {evaluate,regions,median}=tool('market')
+ assert.equal(new Set(Object.values(regions).join(' ').split(' ')).size,27)
+ const q={product_id:'1',source:'Mercado',city:'Dourados',district:'Dourados',uf:'MS',price:8,observed:'2026-12-15'}
+ const rows=[q,{...q,price:6,observed:'2026-12-14'},{...q,source:'B',price:12},{...q,city:'São Paulo',district:'São Paulo',uf:'SP',price:20},{...q,observed:'2025-12-15',source:'Antigo'},{...q,observed:'2027-01-01',source:'Futuro'}]
+ const run=filters=>evaluate(rows,products,{days:30,asOf:'2026-12-17',...filters})
+ assert.equal(run({})[0].rows.length,3)
+ assert.equal(run({region:'Centro-Oeste'})[0].ref,10)
+ assert.equal(run({district:'sao paulo'})[0].gap,-50)
+ assert.equal(run({city:'Dourados'})[0].gap,0)
+ assert.equal(run({uf:'PR'}).length,0)
+ assert.equal(median([]),null)
+})

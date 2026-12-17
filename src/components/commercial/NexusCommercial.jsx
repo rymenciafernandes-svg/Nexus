@@ -10,6 +10,9 @@ import AlertsView from './tools/AlertsView';
 import MarginSimulator from './tools/MarginSimulator';
 import ProductCompareView from './tools/ProductCompareView';
 import BulkRepriceView from './tools/BulkRepriceView';
+import Market from './tools/Market';
+import NexusStudio from '../studio/NexusStudio';
+import NexusCommercialEvolution from './NexusCommercialEvolution';
 import Papa from 'papaparse';
 import NexusCommercialPlanning from './NexusCommercialPlanning';
 import NexusCommercialBulk from './NexusCommercialBulk';
@@ -98,8 +101,10 @@ export default function NexusCommercial({companyId,companyRole,account,view='ana
  const tool=view.replace(/^commercial-/,'')
  const props={products,calculationMode:mode,companyId:companyId+":"+account,ready:!loading&&!error,view:tool,embedded:true}
  const Tool=({flows:FlowStudio,reports:ReportsView,alerts:AlertsView,intelligence:PriceIntelligence,fullprice:PlanningViews,abc:PlanningViews,purchases:PlanningViews,goals:PlanningViews,reportcompare:PlanningViews,matrix:PlanningViews,actions:PlanningViews,breakeven:FinancialPlanningViews,scenarios:FinancialPlanningViews})[tool]
- if(Tool)return <section className="min-w-0 space-y-4">{error?<p role="alert">{error}</p>:loading?<p>Carregando produtos comerciais…</p>:<Tool {...props}/>}</section>
- return <section className="space-y-5">
+ const market=<Market view={tool} companyId={companyId} products={products} admin={admin}/>
+ if(['market','studio','evolution'].includes(tool))return <section className="space-y-4">{error&&<p role="alert">{error}</p>}{market}{tool==='studio'&&<NexusStudio companyId={companyId}/>}{tool==='evolution'&&<NexusCommercialEvolution companyId={companyId}/>}</section>
+ if(Tool)return <section className="min-w-0 space-y-4">{market}{error?<p role="alert">{error}</p>:loading?<p>Carregando produtos comerciais…</p>:<Tool {...props}/>}</section>
+ return <section className="space-y-5">{market}
  <div className="panel"><h2 className="text-xl font-semibold">{({analysis:'Análise Inteligente','commercial-import':'Importar Relatório Comercial','commercial-sim':'Simular Margem','commercial-compare':'Comparador de Produtos','commercial-history':'Histórico de Preços','commercial-planning':'Ponto de Equilíbrio e Cenários','commercial-bulk':'Reajuste em Massa'})[view]||'Análise Comercial'}</h2><p className="small mt-2">Módulo comercial independente do Controle de Estoque.</p></div>
  {error&&<p role="alert" className="text-red-300">{error}</p>}{message&&<p role="status" className="text-nexus-300">{message}</p>}
  {view==='commercial-import'&&<div className="panel"><h3 className="font-semibold mb-2">Importar relatório comercial XPERT</h3><p className="small mb-3">CSV com Código, Produto e Custo ou Preço de Venda. Categorias e quantidades são opcionais. Valores vazios preservam os já cadastrados. Confira a prévia antes de confirmar.</p><input className="field w-full" type="file" accept=".csv,text/csv" onChange={e=>readFile(e.target.files?.[0])}/>
