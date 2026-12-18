@@ -13,7 +13,7 @@ function fit(frame){
 }
 export default function Quality({companyId}){
  const [config,C]=useState(defaults)
- const [rows,R]=useState([]),[limit,L]=useState(2),[msg,M]=useState(''),[history,H]=useState([]),[busy,B]=useState(true),[ready,D]=useState(false)
+ const [rows,R]=useState([]),[limit,L]=useState(6),[msg,M]=useState(''),[history,H]=useState([]),[busy,B]=useState(true),[ready,D]=useState(false)
  const clips=useRef(new Map())
  const photos=useRef(new Map())
  useEffect(()=>()=>{for(const url of photos.current.values())URL.revokeObjectURL(url)},[])
@@ -130,7 +130,7 @@ export default function Quality({companyId}){
  }
  function open(data){
  if(rows.length&&!confirm('Substituir os dados da tela? Salve antes se precisar manter as alterações.'))return
- seen.current.clear();update((data?.rows||[]).map(withVisualDefaults));if(data){C(data.config);L(data.limit)}
+ seen.current.clear();update((data?.rows||[]).map(withVisualDefaults));if(data){C(data.config);L(data.limit===1?1:6)}
  }
  const warnings=rows.flatMap(({v,p,source},i)=>{
  const differences=visualDifferences({p,v})
@@ -150,7 +150,7 @@ export default function Quality({companyId}){
  <details><summary>Dados do posto e padrões para novos itens</summary>
  <div className="grid gap-3 md:grid-cols-2 mt-3">{config.map((v,k)=>k<3||fixed.includes(k-3)?<label key={k}>{station[k]||fields[k-3]}<input disabled={busy} value={v} onChange={e=>{C(config.map((a,j)=>j===k?e.target.value:a));D(false)}}/></label>:null)}</div></details>
  <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>update([...rows,fresh(0)])}>+ Novo recebimento</button><button disabled={busy} onClick={()=>open()}>Limpar itens</button>
- <select disabled={busy} aria-label="Agrupamento" value={limit} onChange={e=>{L(+e.target.value);D(false)}}><option value={2}>Duas notas por produto com traço</option><option value={1}>Uma nota por produto em cada folha</option></select></div>
+ <select disabled={busy} aria-label="Agrupamento" value={limit} onChange={e=>{L(+e.target.value);D(false)}}><option value={6}>Até 6 boletins por produto em cada folha</option><option value={2}>Duas notas por produto com traço</option><option value={1}>Uma nota por produto em cada folha</option></select></div>
  <p role="status">{msg}</p></article>
  {rows.map(({p,v,source,vibra,photoId,suggested,fromModel},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]||'Escolha o produto'} · NF {v[6]||'pendente'} {source}</summary>
  {vibra&&<div className="my-3"><p>Vibra · Confira N (nota fiscal) e Q (litros) com a anotação à mão. A data de coleta usa a emissão. Confira a massa na coluna Resultado.</p>

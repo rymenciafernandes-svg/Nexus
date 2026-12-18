@@ -149,6 +149,14 @@ server.listen(0,'127.0.0.1',async()=>{
  })
  if(printed.length!==6||printed.some(s=>extract(s)[0]?.p!==1))throw Error('Falha na leitura de PDF invertido')
  console.log('PDF de seis páginas invertidas reconhecido')
+ const {printForm,defaults}=await import('../src/lib/quality.mjs')
+ for(const count of [3,6]){
+ const rows=Array.from({length:count},(_,i)=>({p:1,v:{0:'12.000',1:'16/12/2026',6:String(1000000+i),14:'735,7',15:'32,0'}}))
+ await page.setContent(printForm({rows,config:defaults}))
+ const pdf=await page.pdf({preferCSSPageSize:true})
+ if((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length!==1)throw Error('Mais de uma página para '+count+' boletins')
+ console.log(count+' boletins em uma folha A4')
+ }
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })
