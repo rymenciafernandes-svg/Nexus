@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/quality-assets.cjs && next build",
+    "predev": "node scripts/quality-assets.cjs",
     "start": "next start",
     "test": "node --test tests/*.test.cjs"
   },

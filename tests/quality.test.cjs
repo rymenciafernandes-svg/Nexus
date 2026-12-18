@@ -28,3 +28,23 @@ test('Vibra: cabeçalho manuscrito, resultado e emissão em vez da observação'
  for(const k of [0,1,6,14])assert.equal(b.v[k],'')
  assert.equal(sheets(extract('Vibra N: 54321 Q: 5000')).length,0)
 })
+test('Leitor libera a tela ao cancelar, falhar ou concluir',async()=>{
+ const {readQuality}=await import('../src/lib/qualityRead.mjs')
+ let removed=0
+ global.location={origin:'https://example.org'}
+ global.document={createElement:()=>({remove(){removed++}}),body:{append(frame){
+ frame.contentWindow={postMessage(f,_,[port]){
+ port.postMessage({progress:'Lendo'})
+ port.postMessage(f.value);port.close()
+ }}
+ queueMicrotask(()=>frame.onload())
+ }}}
+ try{
+ const c=new AbortController(),run=value=>readQuality({name:'test.jpg',value},c.signal,()=>{})
+ assert.deepEqual(await run(['VIBRA']),['VIBRA'])
+ await assert.rejects(run({error:'falhou'}),/falhou/)
+ const pending=run(null);c.abort()
+ await assert.rejects(pending,/interrompida/)
+ assert.equal(removed,3)
+ }finally{delete global.document;delete global.location}
+})

@@ -2,14 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {modelColors,fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
 
-function read(frame,file){
- return new Promise((resolve,reject)=>{
- const channel=new MessageChannel()
- const timer=setTimeout(()=>{channel.port1.close();reject()},180000)
- channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();e.data?resolve(e.data):reject()}
- frame.contentWindow.postMessage(file,'*',[channel.port2])
- })
-}
+import {readQuality} from '../lib/qualityRead.mjs'
 function fit(frame){
  const doc=frame.contentDocument
  for(const page of doc.querySelectorAll('section')){
@@ -39,20 +32,34 @@ export default function Quality({companyId}){
  if(error)M('Confira os dados do posto. Não foi possível carregar os padrões.')
  B(false)
  })
- return ()=>{live=false}
+ return ()=>{live=false;reader.current?.abort()}
  },[companyId])
  function fresh(p,v={},source=''){return {p,source,v:fields.map((_,i)=>v[i]??(fixed.includes(i)?config[i+3]:''))}}
  function update(next){D(false);R(next);M('')}
  async function upload(files){
+ if(!files.length||reader.current)return
+ const controller=new AbortController()
+ reader.current=controller
  B(true);D(false)
  const notes=[],next=[...rows]
  try{
  for(const f of files){
- M('Lendo '+f.name+'…')
+ if(controller.signal.aborted)break
+ const status=label=>M((files.indexOf(f)+1)+'/'+files.length+' · '+f.name+' · '+label)
+ status('Preparando arquivo')
+ const fallback=()=>{
+ const row=fresh(-1,{},f.name)
+ row.vibra=true
+ if(f.type.startsWith('image/')){
+ row.photoId=crypto.randomUUID()
+ photos.current.set(row.photoId,URL.createObjectURL(f))
+ }
+ next.push(row)
+ }
  try{
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).join('.')
  if(seen.current.has(hash)){notes.push(f.name+' já foi lido.');continue}
- const pages=await read(reader.current,f)
+ const pages=await readQuality(f,controller.signal,status)
  let count=0
  pages.forEach((text,i)=>{
  let items
@@ -69,10 +76,12 @@ export default function Quality({companyId}){
  next.push(row);count++}
  })
  if(count)seen.current.add(hash)
- }catch{notes.push('Falha ao ler '+f.name+'. Tente novamente ou digite os dados.')}
+ else fallback()
+ }catch(error){fallback();notes.push(f.name+' · '+error.message+'. Preencha o item manualmente.')}
+ R([...next])
  }
- R(next);M([next.length-rows.length+' itens sugeridos. Confira cada valor com o original.',...notes].join(' '))
- }finally{B(false)}
+ R(next);M([next.length-rows.length+' itens abertos. Confira cada valor com o original.',...notes].join(' '))
+ }finally{reader.current=null;B(false)}
  }
  async function save(){
  B(true)
@@ -93,10 +102,11 @@ export default function Quality({companyId}){
  })
  return <div className="quality space-y-4">
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
- <iframe title="Leitor isolado" hidden sandbox="allow-scripts" src="/quality-reader.html" ref={reader}/>
+
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
  <p className="small">Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
+ {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>
  <div className="grid gap-3 md:grid-cols-2 mt-3">{config.map((v,k)=>k<3||fixed.includes(k-3)?<label key={k}>{station[k]||fields[k-3]}<input disabled={busy} value={v} onChange={e=>{C(config.map((a,j)=>j===k?e.target.value:a));D(false)}}/></label>:null)}</div></details>
  <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>update([...rows,fresh(0)])}>+ Novo recebimento</button><button disabled={busy} onClick={()=>open()}>Limpar itens</button>

@@ -1,6 +1,9 @@
 <!doctype html><meta charset="utf-8">
 <script>
-const cdn='https://cdn.jsdelivr.net/npm/'
+const cdn=location.origin+'/quality-assets/'
+let notify=()=>{},fail=()=>{}
+addEventListener('error',()=>fail())
+addEventListener('unhandledrejection',()=>fail())
 const load=src=>new Promise((resolve,reject)=>{
  const s=document.createElement('script')
  s.onload=resolve;s.onerror=reject;s.src=cdn+src;document.head.append(s)
@@ -8,8 +11,13 @@ const load=src=>new Promise((resolve,reject)=>{
 let worker
 async function ocr(image){
  if(!worker){
- await load('tesseract.js@5.1.1/dist/tesseract.min.js')
- worker=await Tesseract.createWorker('por',1,{cacheMethod:'none',workerPath:cdn+'tesseract.js@5.1.1/dist/worker.min.js',corePath:cdn+'tesseract.js-core@5.1.1',langPath:cdn+'@tesseract.js-data/por@1.0.0/4.0.0_best_int'})
+ notify('Carregando leitor')
+ await load('tesseract.min.js')
+ worker=await Tesseract.createWorker('por',1,{
+ cacheMethod:'none',workerBlobURL:false,workerPath:cdn+'worker.min.js',
+ corePath:cdn+'tesseract-core-lstm.wasm.js',langPath:cdn.slice(0,-1),
+ errorHandler:()=>fail(),logger:m=>notify(m.status==='recognizing text'?'Reconhecendo texto · '+Math.round(100*m.progress)+'%':'Preparando reconhecimento')
+ })
  }
  return (await worker.recognize(image)).data.text
 }
@@ -29,14 +37,14 @@ async function photo(file){
  return c
  }
  try{
- let text=await ocr(crop(0,0,1152,1536,Math.min(2200,img.width*2)))
+ let text=await ocr(crop(0,0,1152,1536,Math.min(1450,img.width*2,Math.max(200,Math.round(2000*img.width/img.height)))))
  if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(text)){
  const head=await ocr(crop(155,0,870,185,1740))
  if(!/VIBRA/i.test(head))return text
  text=head+'\n'+text
  }
  if(!/VIBRA/i.test(text))return text
- const body=await ocr(crop(148,22,880,1220,1760))
+ const body=/MASSA ESPEC/i.test(text)?text:await ocr(crop(148,22,880,1220,1460))
  const line=async c=>(await worker.recognize(c)).data.text.trim()
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
@@ -49,17 +57,20 @@ async function photo(file){
  }finally{img.close()}
 }
 onmessage=async e=>{
- if(e.source!==parent||!e.ports.length)return
+ if(e.origin!==location.origin||e.source!==parent||!e.ports.length)return
  const port=e.ports[0],f=e.data
  try{
+ fail=()=>port.postMessage({error:'Não foi possível iniciar ou concluir o reconhecimento'})
+ notify=progress=>port.postMessage({progress})
+ notify('Abrindo documento')
  const pages=[]
  if(/\.pdf$/i.test(f.name)){
- if(!self.pdfjsLib)await load('pdfjs-dist@3.11.174/build/pdf.min.js')
- pdfjsLib.GlobalWorkerOptions.workerSrc=cdn+'pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+ if(!self.pdfjsLib)await load('pdf.min.js')
+ pdfjsLib.GlobalWorkerOptions.workerSrc=cdn+'pdf.worker.min.js'
  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise
  if(pdf.numPages>40)throw Error()
  for(let i=1;i<=pdf.numPages;i++){
- const page=await pdf.getPage(i),content=await page.getTextContent()
+ notify('Página '+i+' de '+pdf.numPages);const page=await pdf.getPage(i),content=await page.getTextContent()
  let text=content.items.map(x=>x.str).join(' ')
  if(text.trim().length<45){
  const canvas=document.createElement('canvas'),size=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(size.width,size.height)})
@@ -72,6 +83,6 @@ onmessage=async e=>{
  await pdf.destroy()
  }else pages.push(await photo(f))
  port.postMessage(pages)
- }catch{port.postMessage(null)}
+ }catch{fail()}
 }
 </script>
