@@ -1,3 +1,4 @@
+import {validGTIN} from './gtin'
 import BrazilMap from './BrazilMap'
 import {useEffect,useMemo,useState} from 'react'
 import Papa from 'papaparse'
@@ -41,7 +42,8 @@ function context(view,x,target){
  return text[view]||text.analysis
 }
 export default function Market({companyId,products,view,admin}){
- const [codes,setCodes]=useState({})
+ const [inventory,setInventory]=useState({})
+ const [scope,setScope]=useState('all'),[batch,setBatch]=useState([]),[notice,tell]=useState('')
  const main=view==='market'
  const [mapMode,setMapMode]=useState(false)
  const [open,setOpen]=useState(main),[geo,setGeo]=useState([]),[quotes,setQuotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0)
@@ -51,10 +53,15 @@ export default function Market({companyId,products,view,admin}){
  async function load(){
   setBusy(true);setError('')
   try{const all=[]
-   const result=await supabase.rpc('nexus_radar_codes',{p_company:companyId})
-   if(!live)return
-   if(result.error)setError('Códigos de barras indisponíveis. Use o nome do produto.')
-   setCodes(Object.fromEntries((result.data||[]).map(r=>[r.product_id,r.ean])))
+   const items=[]
+   for(let start=0;;start+=500){
+    const {data,error}=await supabase.rpc('nexus_radar_inventory',{p_company:companyId}).order('product_id').range(start,start+499)
+    if(!live)return
+    if(error){setError('Não foi possível carregar os vínculos do radar.');break}
+    items.push(...data)
+    if(data.length<500)break
+   }
+   if(live)setInventory(Object.fromEntries(items.map(r=>[r.product_id,r])))
    for(let i=0;;i+=500){
     const {data,error}=await supabase.from('nexus_market_quotes').select('*').eq('company_id',companyId).gte('observed',new Date(Date.parse(today())-(filter.days-1)*86400000).toISOString().slice(0,10)).order('id').range(i,i+499)
     if(error)throw error
@@ -71,12 +78,42 @@ export default function Market({companyId,products,view,admin}){
  const area=places.filter(([uf])=>filter.uf?uf===filter.uf:states.includes(uf))
  const geography=(label,k,index,rows)=><label className="min-w-0 text-sm">{label}<select className="field w-full mt-1" value={filter[k]?filter[k]+' / '+filter.uf:''} onChange={e=>{const value=e.target.value;set({...filter,uf:value?value.slice(-2):filter.uf,[k]:value.slice(0,-5),...(k==='district'?{city:''}:{})});if(mapMode&&product)pick(product.id);else pick('')}}><option value="">Todos</option>{options(rows.filter(r=>r[index]).map(r=>r[index]+' / '+r[0]))}</select></label>
  const stats=useMemo(()=>evaluate(quotes,products,{...filter,asOf:today()}),[quotes,products,filter])
- const match=p=>norm(p.code+' '+p.name+' '+(codes[p.id]||'')).includes(norm(query))
+ const covered=new Set(stats.map(x=>x.p.id))
+ const linked=Object.values(inventory).filter(x=>x.ean)
+ const eligible=products.filter(p=>inventory[p.id])
+ const missing=eligible.filter(p=>!inventory[p.id].ean)
+ const match=p=>(scope==='all'||scope==='price'&&covered.has(p.id)||scope==='linked'&&inventory[p.id]?.ean||scope==='pending'&&inventory[p.id]&&!inventory[p.id].ean)&&norm(p.code+' '+p.name+' '+(inventory[p.id]?.ean||'')).includes(norm(query))
  const list=stats.filter(x=>match(x.p))
- const product=products.find(p=>p.id===id)||list[0]?.p||products.find(match)
+ const product=products.find(p=>p.id===id&&match(p))||list[0]?.p||products.find(match)
+ const binding=inventory[product?.id]
+ async function bind(rows){
+  setError('');tell('')
+  if(!rows.length||rows.some(x=>!validGTIN(x.ean)))return setError('Confira os dígitos dos códigos de barras.')
+  if(!window.confirm('Confirmar '+rows.length+' vínculo(s)? Confira produto, marca e tamanho. Os vínculos informados substituem os anteriores.'))return
+  setBusy(true)
+  try{
+   const {error}=await supabase.rpc('nexus_radar_bind',{p_company:companyId,p_items:rows})
+   if(error)throw error
+   tell('Vínculos salvos. A fila de consultas é automática.');setBatch([]);reload(v=>v+1)
+  }catch(e){setError(e.message)}finally{setBusy(false)}
+ }
+ async function importCodes(file){
+  setBatch([]);setError('');tell('')
+  if(!file)return
+  try{
+   if(file.size>1500000)throw Error('Arquivo acima de 1,5 MB.')
+   const parsed=Papa.parse(await file.text(),{header:true,skipEmptyLines:'greedy',transformHeader:norm})
+   const rows=parsed.data.map(r=>({code:r.codigo?.trim(),ean:r.ean?.trim()})).filter(r=>r.ean)
+   if(parsed.errors.length||!rows.length||rows.length>3000)throw Error('Use as colunas codigo e ean, com até 3.000 vínculos.')
+   const codes=new Set(eligible.map(x=>x.code))
+   for(const row of rows)if(!codes.has(row.code)||!validGTIN(row.ean))throw Error('Confira o produto e o EAN de '+(row.code||'código ausente'))
+   if(['code','ean'].some(k=>new Set(rows.map(x=>x[k])).size!==rows.length))throw Error('Há códigos repetidos no arquivo.')
+   setBatch(rows)
+  }catch(e){setError(e.message)}
+ }
  const national=useMemo(()=>mapMode&&product?evaluate(quotes.filter(q=>q.product_id===product.id),[product],{days:filter.days,channel:filter.channel,asOf:today()})[0]?.rows||[]:[],[mapMode,quotes,product,filter.days,filter.channel])
  const timeline=useMemo(()=>priceHistory(quotes,product,{...filter,asOf:today()}),[quotes,product,filter])
- const covered=new Set(stats.map(x=>x.p.id))
+
  const current=stats.find(x=>x.p.id===product?.id)
  const local=places.filter(r=>r[0]===draft.uf)
  function parse(v){
@@ -100,8 +137,21 @@ export default function Market({companyId,products,view,admin}){
  <button className="flex w-full flex-wrap justify-between gap-2 text-left font-semibold" onClick={()=>setOpen(!open)} aria-expanded={open}>Preços por comarca e região <span className="text-sm text-[var(--nx-shine)]">{open?'Recolher':'Comparar preços'}</span></button>
  {open&&<>
  {main&&<div className="flex flex-wrap items-center justify-between gap-3">
- <div><h3 className="font-semibold">Radar nacional de preços</h3><p className="small">Consulta diária às 07h10 de MS · Cardápios por nome, versão e volume. Busca por EAN via <a href="https://prices.openfoodfacts.org/" className="underline">Open Prices</a> para itens vinculados. ● indica produto com cotação.</p></div>
+ <div><h3 className="font-semibold">Radar nacional de preços</h3><p className="small">Cardápios às 07h10 de MS · Ofertas unitárias da Casa Santa Luzia em lotes ao longo do dia e dados de <a href="https://prices.openfoodfacts.org/" className="underline">Open Prices</a> (ODbL) por código de barras. ● indica produto com cotação.</p></div>
  <button type="button" disabled={busy} className="secondary" onClick={()=>reload(v=>v+1)}>Recarregar dados</button></div>}
+ {main&&<div className="space-y-3">
+ <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">{[['all','Catálogo',products.length],['price','Com preço no recorte',covered.size],['linked','Com EAN',linked.length],['pending','Vincular EAN',missing.length]].map(([k,label,count])=><button type="button" key={k} aria-pressed={scope===k} className="p-3 text-left border rounded-xl bg-[var(--nx-field)]" style={{borderColor:scope===k?'var(--nx-shine)':'var(--nx-line)'}} onClick={()=>{setScope(k);pick('');search('')}}><div className="small">{label}</div><strong className="text-xl">{count}</strong></button>)}</div>
+ <p className="small">{eligible.length} itens elegíveis · {linked.filter(x=>x.last_check).length} EANs consultados na loja. A consulta pode retornar sem oferta. Itens sem EAN ainda podem ter correspondência pelo nome e volume.</p>
+ {admin&&<details><summary className="cursor-pointer">Vincular códigos de barras em lote</summary>
+ <p className="small my-2">Preencha o EAN como texto. Linhas em branco são ignoradas. O vínculo não altera custo, preço nem estoque.</p>
+ <button className="secondary" type="button" onClick={()=>{
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+Papa.unparse(missing.map(p=>({codigo:p.code,produto:p.name,ean:''})),{delimiter:';',escapeFormulae:true})],{type:'text/csv'}))
+ const a=document.createElement('a');a.href=url;a.download='pendencias-ean.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+ }} disabled={!missing.length}>Baixar pendências CSV</button>
+ <input className="max-w-full" type="file" accept=".csv" onChange={e=>importCodes(e.target.files?.[0])}/>
+ {!!batch.length&&<button className="primary" disabled={busy} onClick={()=>bind(batch)}>Confirmar {batch.length} vínculos</button>}</details>}
+ {notice&&<p role="status">{notice}</p>}
+ </div>}
  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
  {select('Região','region',Object.keys(regions),{uf:'',district:'',city:''})}
  {select('Estado','uf',states,{district:'',city:''})}
@@ -112,12 +162,17 @@ export default function Market({companyId,products,view,admin}){
  <select className="field" aria-label="Período" value={filter.days} onChange={e=>set({...filter,days:Number(e.target.value)})}>{[7,30,90,365].map(n=><option key={n} value={n}>Últimos {n} dias</option>)}</select>
  <select className="field" aria-label="Canal" value={filter.channel} onChange={e=>set({...filter,channel:e.target.value})}><option value="">Todos os canais</option><option value="menu">Cardápios</option><option value="other">Outras fontes</option></select>
  </div>
- <p className="small">Brasil · {geo.length} municípios na base geográfica · {stats.length} produtos com preços no recorte. As cotações podem cobrir apenas parte das localidades. <button className="underline" onClick={()=>{set(empty);pick('');search('')}}>Limpar filtros</button></p>
+ <p className="small">Brasil · {geo.length} municípios na base geográfica · {stats.length} produtos com preços no recorte. As cotações podem cobrir apenas parte das localidades. <button className="underline" onClick={()=>{set(empty);pick('');search('');setScope('all')}}>Limpar filtros</button></p>
  <div className="flex gap-2" role="group" aria-label="Visualização dos preços">{['Tabela','Mapa do Brasil'].map((name,i)=><button key={name} aria-pressed={mapMode===!!i} className={mapMode===!!i?'primary':'secondary'} onClick={()=>{if(product)pick(product.id);setMapMode(!!i)}}>{name}</button>)}</div>
  {mapMode&&!busy&&<BrazilMap national={national} product={product} filter={filter} rows={current?.rows||[]} onArea={(uf,region)=>{if(product)pick(product.id);set({...filter,uf,region,district:'',city:''})}}/>}
+ {main&&binding&&<div className="rounded-xl p-3 bg-[var(--nx-field)] space-y-2" key={product.id}>
+ <strong>{product.name}</strong>
+ <p className="small">{binding.ean?'EAN '+binding.ean+' · '+binding.origin:'Sem código de barras confirmado'} · {binding.last_check?new Date(binding.last_check).toLocaleString('pt-BR')+' · '+(binding.status||'Consultando'):binding.ean?'Na fila de consulta':'Verifique o código da embalagem'}</p>
+ {admin&&<details><summary className="cursor-pointer">{binding.ean?'Revisar vínculo':'Vincular EAN'}</summary>
+ <form className="flex flex-wrap gap-2 mt-2" onSubmit={e=>{e.preventDefault();bind([{code:product.code,ean:e.currentTarget.elements.gtin.value.trim()}])}}><input name="gtin" required inputMode="numeric" className="field" placeholder="Código da embalagem"/><button className="secondary" disabled={busy}>Salvar vínculo</button></form></details>}</div>}
  {busy?<p>Carregando…</p>:current?<article className="space-y-3">
  <strong>{current.p.name}</strong>
- <p className="small">{codes[product.id]?'EAN '+codes[product.id]+' · ':''}Última observação em {timeline[0]?.date.split('-').reverse().join('/')}</p>
+ <p className="small">Última observação em {timeline[0]?.date.split('-').reverse().join('/')}</p>
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[['Preço Nexus',+product.price>0?brl(product.price):'—'],['Mediana observada',brl(current.ref)],['Nexus × mediana',percent(current.gap)],['Margem na mediana',percent(current.margin)]].map(([k,v])=><div key={k} className="rounded-xl p-3 bg-[var(--nx-field)]"><p className="small">{k}</p><strong className="text-lg">{v}</strong></div>)}</div>
  <label className="text-sm">Meta de margem (%) <input className="field" style={{width:92}} type="number" min="0" max="99" value={target} onChange={e=>setTarget(Math.min(99,Math.max(0,+e.target.value)))}/></label>
  <p>{context(view,current,target)}</p>

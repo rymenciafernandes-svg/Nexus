@@ -63,3 +63,9 @@ test('Radar: preço por UF, histórico e fontes sem cobertura',()=>{
  const history=priceHistory(rows,products[0],{uf:'PA',asOf:'2026-12-17',days:7})
  assert.deepEqual(history.map(x=>x.ref),[12,10])
 })
+
+test('Valida dígito de controle de GTIN antes da vinculação',()=>{
+ const {validGTIN}=tool('gtin')
+ for(const v of ['7894900027013','7894900011517','96385074','036000291452','10012345000017'])assert.equal(validGTIN(v),true,v)
+ for(const v of ['7894900027014','10805','00000000','',undefined,'1E+13'])assert.equal(validGTIN(v),false)
+})
