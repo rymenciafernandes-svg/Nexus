@@ -62,6 +62,7 @@ server.listen(0,'127.0.0.1',async()=>{
  console.log('Form OCR',JSON.stringify(values))
  if(values[14]!=='731,3'||values[1]!=='14/12/2026'||values[12]!=='AMARELADA')throw Error('Dados não chegaram ao formulário')
  // Different synthetic invoice, with a ruled page and handwritten strokes.
+ await page.evaluate(()=>{window.reviewPasses=[];const send=Worker.prototype.postMessage;Worker.prototype.postMessage=function(data,...args){if(data?.pixels)window.reviewPasses.push(data.pass);return send.call(this,data,...args)}})
  await page.evaluate(async()=>{
  const canvas=document.createElement('canvas')
  canvas.width=2160;canvas.height=3840
@@ -94,6 +95,7 @@ server.listen(0,'127.0.0.1',async()=>{
  input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))
  })
  await page.waitForFunction(()=>document.querySelectorAll('[data-field="6"]').length===2&& !document.querySelector('input[type=file]').disabled,null,{timeout:80000})
+ if(!await page.evaluate(()=>window.reviewPasses.includes(1)&&window.reviewPasses.includes(2)))throw Error("Revisões ausentes")
  const hand=await readFields()
  console.log('Manuscrito simulado',hand[6],hand[0])
  if(hand[6]!=='1771011'||hand[0]!=='1.000'||await page.getByText('Conferir manuscrito').count()!==2)throw Error('Falha nas sugestões de manuscritos')

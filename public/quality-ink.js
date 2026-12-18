@@ -104,12 +104,12 @@ const qualityInk=(()=>{
  const nf=readRuns(before),q=readRuns(after)
  return {nf,q}
  }
- function recognize(c){
+ function recognize(c,pass=0){
  const {width:w,height:h}=c
  const rgba=c.getContext('2d').getImageData(0,0,w,h).data
  const data=new Uint8Array(w*h)
  for(let i=0;i<data.length;i++)data[i]=rgba[4*i]
- const readings=[136,138,140,142,144,146,148,150,152,154,156].map(t=>decode(data,w,h,t))
+ const readings=[136,138,140,142,144,146,148,150,152,154,156].map(t=>decode(data,w,h,t+[0,-9,9][pass]))
  function vote(k,re){
  const vals=readings.map(v=>v[k]).filter(v=>v&&re.test(v))
  return vals.find(v=>vals.filter(x=>x===v).length>readings.length/2)||''
@@ -223,7 +223,7 @@ function digitRun(d,w,l,r,threshold){
  }
  return false
 }
-function scan(c){
+function scan(c,pass=0){
  const d=pen(c),w=c.width
  function decodeBlue(threshold){
  const cols=new Uint16Array(w),runs=[]
@@ -284,7 +284,7 @@ function scan(c){
  const digits=after.filter(({l,r})=>digitRun(d,w,l,r,threshold))
  return {nf:read(before.slice(start)),q:read(digits)}
  }
- const votes=[12,14,16,18,20].map(decodeBlue)
+ const votes=[12,14,16,18,20].map(t=>decodeBlue(t+[0,-3,3][pass]))
  function vote(key,pattern){
  const values=votes.map(o=>o[key]).filter(v=>v&&pattern.test(v))
  return values.find(v=>values.filter(x=>x===v).length>=4)||''
@@ -294,3 +294,10 @@ function scan(c){
  return {recognize,decode,scan,digitRun}
 })()
 if(typeof module!=='undefined')module.exports=qualityInk
+
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
+ self.onmessage=({data:{pixels,scan,pass}})=>{
+ const canvas={width:pixels.width,height:pixels.height,getContext:()=>({getImageData:()=>pixels})}
+ self.postMessage((scan?qualityInk.scan:qualityInk.recognize)(canvas,pass))
+ }
+}

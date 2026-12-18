@@ -1,8 +1,29 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {withVisualDefaults,visualDifferences,changeFuel,withHandwriting,modelColors,fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
+import {reviewNumbers,withVisualDefaults,visualDifferences,changeFuel,withHandwriting,modelColors,fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
 
 import {readQuality} from '../lib/qualityRead.mjs'
+function reviewPass(job,pass,signal){
+ return new Promise(resolve=>{
+ let worker
+ function finish(result){
+ clearTimeout(timer)
+ signal.removeEventListener('abort',stop)
+ worker?.terminate()
+ resolve(result)
+ }
+ const stop=()=>finish(null)
+ const timer=setTimeout(stop,5000)
+ signal.addEventListener('abort',stop,{once:true})
+ try{
+ worker=new Worker('/quality-ink.js?v=4')
+ worker.onmessage=e=>finish(e.data)
+ worker.onerror=stop
+ worker.onmessageerror=stop
+ worker.postMessage({pixels:job.pixels,scan:job.scan,pass})
+ }catch{stop()}
+ })
+}
 function fit(frame){
  const doc=frame.contentDocument
  for(const page of doc.querySelectorAll('section')){
@@ -45,7 +66,7 @@ export default function Quality({companyId}){
  const controller=new AbortController()
  reader.current=controller
  B(true);D(false)
- const notes=[],next=[...rows]
+ const jobs=[],notes=[],next=[...rows]
  try{
  for(const f of files){
  if(controller.signal.aborted)break
@@ -57,7 +78,17 @@ export default function Quality({companyId}){
  if(!imageFile&&!previews[i])return
  row.photoId=crypto.randomUUID()
  if(imageFile)photos.current.set(row.photoId,URL.createObjectURL(f))
- if(previews[i])clips.current.set(row.photoId,previews[i])
+ if(previews[i]){
+ const {pixels,...clip}=previews[i]
+ clips.current.set(row.photoId,clip)
+ if(pixels){
+ const initial={nf:row.v[6],q:row.v[0].replace(/\./g,'')}
+ jobs.push({index:next.length,pixels,scan:clip.scan,reads:[initial]})
+ row.v[6]=''
+ row.v[0]=''
+ row.suggested=[]
+ }
+ }
  }
  const fallback=i=>{
  const row=fresh(-1,{},i===undefined?f.name:f.name+' · pág. '+(i+1))
@@ -88,7 +119,20 @@ export default function Quality({companyId}){
  if(count)seen.current.add(hash)
  else if(!pages.length)fallback()
  }catch(error){fallback();notes.push(f.name+' · '+error.message+'. Preencha o item manualmente.')}
- R([...next])
+ }
+ for(let pass=1;pass<=2;pass++){
+ for(const job of jobs){
+ if(controller.signal.aborted)break
+ M('Revisão '+pass+'/2 · N e Q · '+next[job.index].source)
+ job.reads.push(await reviewPass(job,pass,controller.signal))
+ if(pass===2)job.pixels=null
+ }
+ }
+ for(const job of jobs)next[job.index]=reviewNumbers(next[job.index],job.reads)
+ for(const row of next.slice(rows.length)){
+ if(!row.vibra)continue
+ const missing=[!row.v[6]&&'N (nota fiscal)',!row.v[0]&&'Q (litros)'].filter(Boolean)
+ if(missing.length)notes.push(row.source+' · Confira e preencha '+missing.join(' e ')+'.')
  }
  R(next);M([next.length-rows.length+' itens abertos. Confira cada valor com o original.',...notes].join(' '))
  }finally{reader.current=null;B(false)}
@@ -102,7 +146,7 @@ export default function Quality({companyId}){
  const blob=await (await fetch(url)).blob()
  const file=new File([blob],'boletim.jpg',{type:blob.type})
  let ink
- const pages=await readQuality(file,controller.signal,M,data=>{ink=data.ink;clips.current.set(original.photoId,data)})
+ const pages=await readQuality(file,controller.signal,M,({pixels,...data})=>{ink=data.ink;clips.current.set(original.photoId,data)})
  const found=extract(pages[0])
  if(found.length!==1||found[0].p<0||(original.p>=0&&found[0].p!==original.p)){
  M('Produto não confirmado. Os dados foram mantidos.');return
@@ -144,7 +188,7 @@ export default function Quality({companyId}){
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
 
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
- <p className="small">Leitor 14 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <p className="small">Leitor 15 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
  {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>

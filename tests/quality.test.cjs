@@ -314,3 +314,14 @@ test('Agrupa até seis boletins por produto e data, com volumes alinhados às NF
  assert.equal(sheets([...rows,rows[0]]).length,2)
  assert.equal(sheets([rows[0],{p:1,v:{1:'17/12/2026'}}]).length,2)
 })
+test('Revisões de N e Q exigem duas leituras iguais por campo',async()=>{
+ const {reviewNumbers}=await import('../src/lib/quality.mjs')
+ const row={v:['','16/12/2026','','','','','']}
+ const a={nf:'1742055',q:'5000'},b={nf:'1742054',q:'5000'}
+ assert.equal(reviewNumbers(row,[a,null,b]).v[6],'')
+ assert.equal(reviewNumbers(row,[a,null,b]).v[0],'5.000')
+ assert.equal(reviewNumbers(row,[a,b,b]).v[6],b.nf)
+ assert.deepEqual(reviewNumbers(row,[a,null,null]).suggested,[])
+ assert.deepEqual(reviewNumbers(row,[{},a,a]).suggested,[6,0])
+ assert.equal(row.v[6],'')
+})

@@ -158,3 +158,15 @@ export function withHandwriting(item,ink){
  }
  return {...item,v,suggested}
 }
+
+// Each field needs two matching reads. Never use the other field to break a tie.
+export function reviewNumbers(row,reads){
+ const v=[...row.v],suggested=[]
+ for(const [i,key,pattern] of [[6,'nf',/^[1-9]\d{3,8}$/],[0,'q',/^[1-9]\d{2,4}$/]]){
+ const votes=reads.map(r=>String(r?.[key]||'')).filter(x=>pattern.test(x))
+ const value=votes.find(x=>votes.filter(y=>y===x).length>=2)
+ v[i]=value?(i===0?Number(value).toLocaleString('pt-BR'):value):''
+ if(value)suggested.push(i)
+ }
+ return {...row,v,suggested}
+}

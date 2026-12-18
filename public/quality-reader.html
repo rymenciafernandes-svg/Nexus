@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8">
-<script src="/quality-ink.js?v=3"></script>
+<script src="/quality-ink.js?v=4"></script>
 <script src="/quality-layout.js?v=7"></script>
 <script>
 const cdn=location.origin+'/quality-assets/'
@@ -89,7 +89,7 @@ async function scanRegions(parts,header,scanned){
  const read=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
  let text='VIBRA\n'+header
  const ink=typeof qualityInk==='undefined'?{}:parts.scan?qualityInk.scan(parts.hand):scanned?{}:qualityInk.recognize(parts.hand)
- notify('Conferindo N e Q',text,{ink,hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
+ notify('Conferindo N e Q',text,{ink,scan:!!parts.scan,pixels:parts.hand.getContext('2d').getImageData(0,0,parts.hand.width,parts.hand.height),hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
  const hand=parts.scan?'':await read(parts.hand)
