@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
+import {modelColors,fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
 
 function read(frame,file){
  return new Promise((resolve,reject)=>{
@@ -76,7 +76,7 @@ export default function Quality({companyId}){
  seen.current.clear();update(data?.rows||[]);if(data){C(data.config);L(data.limit)}
  }
  const warnings=rows.flatMap(({v,p},i)=>{
- const missing=[0,1,6,14].filter(k=>!v[k].trim()).map(k=>fields[k])
+ const missing=[0,1,6,11,12,14].filter(k=>!v[k].trim()).map(k=>fields[k])
  if(v[6]&&rows.slice(0,i).some(r=>r.p===p&&r.v[6]===v[6]))missing.push('possível NF duplicada')
  return missing.length?['Item '+(i+1)+' • '+missing.join(', ')]:[]
  })
@@ -93,16 +93,18 @@ export default function Quality({companyId}){
  <p role="status">{msg}</p></article>
  {rows.map(({p,v,source},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]} · NF {v[6]||'pendente'} {source}</summary>
  <fieldset disabled={busy} className="grid md:grid-cols-3 gap-3 mt-3 min-w-0">
- <label>Produto<select value={p} onChange={e=>update(rows.map((r,j)=>j===i?{...r,p:+e.target.value}:r))}>{fuels.map((f,j)=><option key={f} value={j}>{f}</option>)}</select></label>
+ <label>Produto<select value={p} onChange={e=>update(rows.map((r,j)=>j===i?{...r,p:+e.target.value,v:r.v.map((x,k)=>[11,12,14,15,16].includes(k)?'':x)}:r))}>{fuels.map((f,j)=><option key={f} value={j}>{f}</option>)}</select></label>
  {[0,1,6,14,11,12,13,15,16,...fixed].map(k=>applies(p,k)?<label key={k}>{fields[k]}<input value={v[k]} placeholder={k===1?'DD/MM/AAAA':k===14?'Conferir no boletim':''} onChange={e=>update(rows.map((r,j)=>j===i?{...r,v:v.map((x,t)=>t===k?e.target.value:x)}:r))}/></label>:null)}
+ {(!v[11]||!v[12])&&<button type="button" onClick={()=>update(rows.map((r,j)=>j===i?{...r,v:r.v.map((x,k)=>x||(k===11?'LII':k===12?modelColors[p]:x))}:r))}>Confirmar dados ausentes do modelo · {[!v[11]&&'LII',!v[12]&&modelColors[p]].filter(Boolean).join(' / ')}</button>}
  <button onClick={()=>{seen.current.clear();update(rows.filter((_,j)=>j!==i))}}>Remover item {i+1}</button></fieldset></details></article>)}
  <article className="space-y-3"><h2>Prévia · {sheets(rows,limit).length||1} folha(s) A4</h2>
  <p className="small">Datas diferentes abrem folhas separadas. O traço separa os valores na ordem de entrada. Reticências indicam um dado ausente. Confira as análises do posto antes de assinar.</p>
  {warnings.map(w=><p key={w} className="text-amber-400">{w}</p>)}
  <div className="overflow-auto"><iframe ref={frame} title="Prévia A4" srcDoc={html} onLoad={()=>fit(frame.current)} style={{width:1130,maxWidth:"none",height:610,border:0}}/></div>
+ {rows.some(r=>!r.v[11].trim()||!r.v[12].trim())&&<p>Para imprimir, informe o aspecto e a cor de cada item. Só confirme o modelo se corresponder ao observado.</p>}
  <label><input type="checkbox" checked={ready} onChange={e=>D(e.target.checked)}/> Conferi os dados, os resultados e as pendências com os documentos originais.</label>
  <div className="flex flex-wrap gap-2"><button disabled={busy||!rows.length} onClick={save}>Salvar cópia no histórico</button>
- <button className="primary" disabled={busy||(!ready&&!!rows.length)} onClick={()=>{fit(frame.current);frame.current.contentWindow.print()}}>Imprimir / Salvar PDF</button></div>
+ <button className="primary" disabled={busy||(!ready&&!!rows.length)||rows.some(r=>!r.v[11].trim()||!r.v[12].trim())} onClick={()=>{fit(frame.current);frame.current.contentWindow.print()}}>Imprimir / Salvar PDF</button></div>
  <p role="status">{msg}</p>
  </article>
  <article><details><summary>Histórico · últimas 100 cópias</summary>{history.map(r=><button className="block my-2" key={r.id} disabled={busy} onClick={()=>open(r.payload)}>{new Date(r.created_at).toLocaleString('pt-BR')} · NF {r.payload.rows.map(a=>a.v[6]).join(' / ')}</button>)}</details></article></div>

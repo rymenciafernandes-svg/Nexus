@@ -13,3 +13,9 @@ test('Duas NFs por produto, terceira em nova folha, sem trocar massas',async()=>
  assert.equal(extract('NF 123 Gasolina comum Volume: 7.000 Massa específica a 20°C: 740,2')[0].v[14],'740,2')
  assert.deepEqual(extract('DIESEL BS500 GASOLINA COMUM GASOLINA PREMIUM DIESEL BS10 ETANOL').map(x=>x.p),[0,1,2,3,4])
 })
+test('Aspecto e cor acompanham cada combustível e permanecem vazios se ausentes',async()=>{
+ const {extract,printForm,defaults}=await import('../src/lib/quality.mjs')
+ const rows=extract('Gasolina comum Aspecto: LII Cor: Amarelada Diesel BS500 Cor: Vermelho Aspecto: LI Etanol')
+ assert.deepEqual(rows.map(r=>[r.v[11],r.v[12]]),[['LII','AMARELADA'],['LI','VERMELHO'],['','']])
+ assert.match(printForm({rows,config:defaults}),/AMARELADA/)
+})

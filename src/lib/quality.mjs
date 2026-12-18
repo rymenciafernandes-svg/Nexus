@@ -33,6 +33,7 @@ export function printForm({rows,config,limit}){
  return '<section><h1>Registro das Análises de Qualidade</h1><header>'+station.map((l,i)=>'<div>'+l+': '+esc(config[i])+'</div>').join('')+'</header><h2>Dados de Recebimento</h2><table><tr><th>Produto</th>'+fuels.map(f=>'<th>'+f+'</th>').join('')+'</tr>'+fields.slice(0,11).map(line).join('')+'</table><h3>Resultado da Análise</h3><table class="analysis">'+fields.slice(11).map((l,i)=>line(l,i+11)).join('')+'</table><aside><span>*Obs:</span>'+legend('GASOLINA E DIESEL',['( LII ) = Límpido e isento de impurezas','( LI ) = Límpido e com impurezas','( TII ) = Turvo e isento de impurezas','( TI ) = Turvo e com impurezas'])+legend('ETANOL',['( LIMS ) = Límpido e isento de matéria em suspensão','( LMS ) = Límpido e com matéria em suspensão','( TIMS ) = Turvo com material em suspensão','( TSMS ) = Turvo sem material em suspensão'])+'</aside><footer>'+esc(config[0].split(' . ')[0].toUpperCase())+'<br>Assinatura do responsável pelo preenchimento</footer></section>'
  }).join('')+'</body></html>'
 }
+export const modelColors=['VERMELHO','AMARELADA','AMARELADA','AMARELO','INCOLOR']
 export function extract(raw){
  const text=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
  const refs=[...text.matchAll(/(?:NOTA FISCAL(?: DO PRODUTO)?|\bNF(?:-?E)?)\s*(?:N[º°O.]*)?\s*[:.-]?\s*([\d.]+)/g)]
@@ -43,6 +44,9 @@ export function extract(raw){
  return matches.map((m,i)=>{
  const block=text.slice(m.index,matches[i+1]?.index)
  const v={1:data,6:nf,0:block.match(/(?:VOLUME(?: RECEBIDO)?(?:\s*\(LITROS?\))?|QUANTIDADE)\s*[:=-]?\s*([\d.,]+)/)?.[1]||'',14:block.match(/MASSA ESPECIFICA\s*(?:A\s*)?20\s*[°º]?\s*C(?:\s*\(?KG\/M[3³]\)?)?\s*[:=-]?\s*(\d{3}(?:[.,]\d+)?)(?!\d)/)?.[1]||''}
+ const aspect=block.match(/\bASPECTO\s*[:=-]?\s*(LII|LI|TII|TI|LIMS|LMS|TIMS|TCMS|TSMS|LIMPIDO\s+E\s+ISENTO\s+DE\s+IMPUREZAS)\b/)?.[1]
+ v[11]=aspect?.startsWith('LIMPIDO')?'LII':aspect||''
+ v[12]=block.match(/\bCOR\s*[:=-]?\s*(INCOLOR|VERMELH[AO]|AMARELAD[AO]|AMAREL[AO]|ALARANJAD[AO]|AZUL|VERDE|ROSAD[AO]|CASTANH[AO])\b/)?.[1]||''
  return {p:m[1]?m[1]==='500'?0:3:m[2]?m[2]==='COMUM'?1:2:4,v}
  })
 }
