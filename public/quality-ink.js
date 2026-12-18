@@ -211,6 +211,18 @@ const digitExamples=[
 [8,66,"3332000132332100333102332331100003332000000333310000231033200033000230003301003200021333320000023330"],
 [9,51,"0003333310023321233123310002333322132333333333333201100003320000000233000000023300000003330000000332"]
 ].map(([digit,width,data])=>{const grid=Array.from(data,Number);return {digit,width,grid,norm:Math.sqrt(grid.reduce((s,n)=>s+n*n,0))}})
+// Separators can be as wide as a handwritten 1. Count actual inked
+// rows so two dots separated by empty space never become a leading 1.
+function digitRun(d,w,l,r,threshold){
+ let rows=0
+ for(let y=0;y<d.length;y+=w){
+ for(let x=l;x<=r;x++)if(d[y+x]>threshold){
+ if(++rows>=30)return true
+ break
+ }
+ }
+ return false
+}
 function scan(c){
  const d=pen(c),w=c.width
  function decodeBlue(threshold){
@@ -269,7 +281,7 @@ function scan(c){
  const result=solve(l,r+1)
  return result.cost<.42*result.value.length?result.value:''
  }
- const digits=after.filter(({l,r})=>r-l>10||Array.from(cols.slice(l,r+1)).some(n=>n>28))
+ const digits=after.filter(({l,r})=>digitRun(d,w,l,r,threshold))
  return {nf:read(before.slice(start)),q:read(digits)}
  }
  const votes=[12,14,16,18,20].map(decodeBlue)
@@ -279,6 +291,6 @@ function scan(c){
  }
  return {nf:vote('nf',/^[1-9]\d{3,8}$/),q:vote('q',/^[1-9]\d{2,4}$/)}
 }
- return {recognize,decode,scan}
+ return {recognize,decode,scan,digitRun}
 })()
 if(typeof module!=='undefined')module.exports=qualityInk

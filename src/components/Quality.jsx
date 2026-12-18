@@ -132,18 +132,19 @@ export default function Quality({companyId}){
  if(rows.length&&!confirm('Substituir os dados da tela? Salve antes se precisar manter as alterações.'))return
  seen.current.clear();update((data?.rows||[]).map(withVisualDefaults));if(data){C(data.config);L(data.limit)}
  }
- const warnings=rows.flatMap(({v,p},i)=>{
+ const warnings=rows.flatMap(({v,p,source},i)=>{
  const differences=visualDifferences({p,v})
  const missing=[0,1,6,11,12,14].filter(k=>!v[k].trim()).map(k=>fields[k])
+ if(p<0)missing.unshift('Selecione o produto para incluir esta página na prévia')
  if(differences.length)missing.push('Confira '+differences.map(k=>fields[k]).join(' e ')+' com o boletim. Há diferença em relação ao modelo.')
  if(v[6]&&rows.slice(0,i).some(r=>r.p===p&&r.v[6]===v[6]))missing.push('possível NF duplicada')
- return missing.length?['Item '+(i+1)+' • '+missing.join(', ')]:[]
+ return missing.length?['Item '+(i+1)+(source?' · '+source:'')+' • '+missing.join(', ')]:[]
  })
  return <div className="quality space-y-4">
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
 
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
- <p className="small">Leitor 13 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <p className="small">Leitor 14 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
  {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>

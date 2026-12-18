@@ -43,7 +43,7 @@ function qualityRegions(img,scan=false){
  const h=Math.round(img.height*720/img.width)
  if(h<510||h>1800)return
  preview.width=720;preview.height=h
- const ctx=preview.getContext('2d')
+ const ctx=preview.getContext('2d',{willReadFrequently:true})
  ctx.drawImage(img,0,0,720,h)
  const px=ctx.getImageData(0,0,720,h).data
  const gray=new Uint8Array(720*h)
@@ -54,7 +54,7 @@ function qualityRegions(img,scan=false){
  if(other&&(!g||other.score>g.score)){
  const upright=document.createElement('canvas')
  upright.width=img.width;upright.height=img.height
- const t=upright.getContext('2d')
+ const t=upright.getContext('2d',{willReadFrequently:true})
  t.setTransform(-1,0,0,-1,img.width,img.height)
  t.drawImage(img,0,0)
  img=upright
@@ -65,7 +65,7 @@ function qualityRegions(img,scan=false){
  function strip(x,y,w,height,z=4,tilt=g.tilt,color=false){
  const c=document.createElement('canvas')
  c.width=w*z;c.height=height*z
- const t=c.getContext('2d'),k=720*z/img.width
+ const t=c.getContext('2d',{willReadFrequently:true}),k=720*z/img.width
  t.imageSmoothingQuality=height===28?'low':'high'
  t.setTransform(k,-tilt*k,0,k,-x*z,(360*tilt-y)*z)
  t.drawImage(img,0,0)

@@ -67,10 +67,20 @@ export function visualDifferences({p,v}){
  return [11,12].filter(k=>v[k]?.trim()&&v[k].trim().toUpperCase()!==(visualValue(p,k)))
 }
 function emission(text){
- const m=text.match(/DAT[AU]\s+(?:DE\s+)?[EC]MI[S5]{1,2}[AIOHD]{1,2}O?\s*[:;.-]?\s*(\d\d)[.\/\s-]+(\d\d)[.\/\s-]+(20\d\d)\b/)
+ const m=text.match(/DAT[AU]\s+(?:DE\s+)?[EC]MI[S5]{1,2}[AIOHD]{1,2}O?\s*[:;.-]?\s*(\d\d)[.,\/\s-]+(\d\d)[.,\/\s-]+(20\d\d)\b/)
  if(!m)return ''
  const [,d,month,y]=m
  return new Date(Date.UTC(+y,+month-1,+d)).toISOString().slice(0,10)===y+'-'+month+'-'+d?d+'/'+month+'/'+y:''
+}
+// Printed Vibra codes verified against the product lines on the supplied scans.
+const vibraCodes=new Map([['01009299',0],['01000078',1],['01011674',3],['01000209',4]])
+function printedFuel(text){
+ const codes=new Set()
+ for(const match of text.matchAll(/\bC[O0]D(?:IGO)?[. :]*PRODUTO\b[^\n]{0,48}\n?[^\d\n]{0,12}(01[. ]?\d{3}[. ]?\d{3})\b/g)){
+ const index=vibraCodes.get(match[1].replace(/\D/g,''))
+ if(index!==undefined)codes.add(index)
+ }
+ return codes.size>1?-2:codes.size?[...codes][0]:-1
 }
 function vibra(text){
  // Only read N and Q together on the tank line. Never scan the footer for invoice numbers.
@@ -90,7 +100,9 @@ function vibra(text){
  .replace(/DIESEL\s*B?\s*S\s*[1ILT][0O]\b/g,'DIESEL BS10')
  const products=text.match(/(?:OLEO\s*)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
  const product=products[0]||''
- const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
+ const named=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
+ const code=printedFuel(text)
+ const p=code===-2||(named>=0&&code>=0&&code!==named)?-1:named>=0?named:code
  if(new Set(products.map(v=>v.replace(/^(OLEO\s*)|\s/g,'').replace('DIESELBS','DIESELS'))).size>1)throw Error('Vários produtos')
  // The photo reader isolates the result. For plain PDF text require BOTH
  // limit cells (including dash placeholders) before the measured value.

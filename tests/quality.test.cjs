@@ -267,3 +267,26 @@ test('A4 em branco ou parcialmente preenchido traz o modelo nas cinco colunas, i
  }
  }
 })
+test('Caneta azul distingue dois pontos e separador de milhar de um dígito estreito',()=>{
+ const {digitRun}=require('../public/quality-ink.js')
+ const width=90,mask=new Uint8Array(width*80)
+ for(const [x,y,h] of [[4,12,11],[4,37,10],[34,10,57],[60,50,13]]){
+ for(let j=y;j<y+h;j++)mask.fill(24,j*width+x,j*width+x+14)
+ }
+ for(const threshold of [12,14,16,18,20]){
+ assert.equal(digitRun(mask,width,4,17,threshold),false)
+ assert.equal(digitRun(mask,width,34,47,threshold),true)
+ assert.equal(digitRun(mask,width,60,73,threshold),false)
+ }
+})
+test('A identificação por código recupera o produto ilegível e preserva a data na mesma folha',async()=>{
+ const {extract,sheets}=await import('../src/lib/quality.mjs')
+ const rows=['01.009.299','01011674','01.000.078','01.000.209'].map((code,i)=>extract('VIBRA\nCód.produto: Nome produto:\n'+code+' ????\nData de emissão: '+(i%2?'21,01.2027':'21.01.2027'))[0])
+ assert.deepEqual(rows.map(r=>r.p),[0,3,1,4])
+ assert.equal(rows[1].v[1],'21/01/2027')
+ assert.equal(sheets(rows).length,1)
+ assert.equal(extract('VIBRA Cód.produto: 01009299 GASOLINA COMUM')[0].p,-1)
+ assert.equal(extract('VIBRA Cód.produto: 01009299\nCód.produto: 01011674')[0].p,-1)
+ assert.equal(extract('VIBRA 01.009.299 Data de emissão: 31,02,2027')[0].p,-1)
+ assert.equal(extract('VIBRA 01.009.299 Data de emissão: 31,02,2027')[0].v[1],'')
+})

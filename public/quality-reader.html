@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8">
-<script src="/quality-ink.js?v=2"></script>
-<script src="/quality-layout.js?v=6"></script>
+<script src="/quality-ink.js?v=3"></script>
+<script src="/quality-layout.js?v=7"></script>
 <script>
 const cdn=location.origin+'/quality-assets/'
 let notify=()=>{},fail=()=>{}
@@ -97,6 +97,11 @@ async function scanRegions(parts,header,scanned){
  if(/DIESEL/i.test(text))text+='\n'+await read(strip(255,g.top-16,227,16,3))
  notify('Conferindo a emissão',text)
  const label=await read(parts.date)
+ if(parts.scan){
+ await worker.setParameters({tessedit_char_whitelist:'0123456789.'})
+ const code=(await read(strip(14,g.top-21,118,20,4))).replace(/[^0-9]/g,'')
+ if(/^01\d{6}$/.test(code))text+='\nCód.produto: '+code
+ }
  await worker.setParameters({tessedit_char_whitelist:'0123456789.,/'})
  const dates=[]
  for(const z of [4,5,3]){
@@ -137,7 +142,7 @@ async function photo(file,scanned=false){
  let text=header
  const partial=()=>{if(/VIBRA|GASOLINA|DIESEL|ETANOL/i.test(text))notify('Conferindo os resultados',text)}
  partial()
- if(parts&&/VIBRA|BOLETIM|CONFORMIDADE|GASOLINA|DIESEL|ETANOL|TANQUE|PRODUTO/i.test(header)){
+ if(parts&&(parts.scan||/VIBRA|BOLETIM|CONFORMIDADE|GASOLINA|DIESEL|ETANOL|TANQUE|PRODUTO/i.test(header))){
  return await scanRegions(parts,header,scanned)
  }else if(scanned)return await ocr(img)
  else if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){

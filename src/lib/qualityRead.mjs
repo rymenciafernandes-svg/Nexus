@@ -54,7 +54,7 @@ export function readQuality(file,signal,progress,preview=()=>{}){
  if(done)return
  try{frame.contentWindow.postMessage(file,location.origin,[channel.port2])}catch{finish(null,'Erro ao abrir arquivo')}
  }
- frame.src='/quality-reader.html?v=12'
+ frame.src='/quality-reader.html?v=14'
  document.body.append(frame)
  })
 }
