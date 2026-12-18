@@ -50,7 +50,7 @@ function vibra(text){
  text=text.replace(/\bG[A4]S[O0]L\s*[I1]N[A4]\s*(?:C\s*)?C[O0]M[UÜ]M[C]?\b/g,'GASOLINA COMUM')
  .replace(/\bGASOLINA\s*(?:C\s*)?PREMIUMC?\b/g,'GASOLINA PREMIUM')
  .replace(/\bAMAR[CE][ILT]ADA\b/g,'AMARELADA')
- .replace(/HOMOGE?T?N[EC]O,?\s+LIMPID[OE]\s+[EC¢]\s+ISENTO DE (?:IM|UN)PUREZAS/g,'HOMOGENEO LIMPIDO E ISENTO DE IMPUREZAS')
+ .replace(/HOMOGE?T?N[EC]O,?\s+LIMPID[OE]\s+[EC¢«]\s+ISENTO DE (?:IM|UN)PUREZAS/g,'HOMOGENEO LIMPIDO E ISENTO DE IMPUREZAS')
  const products=text.match(/(?:OLEO\s+)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
  const product=products[0]||''
  const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1

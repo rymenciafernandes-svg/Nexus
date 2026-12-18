@@ -104,3 +104,10 @@ test('Linhas da coluna Resultado lidas com o motor de português',async()=>{
  assert.deepEqual([1,11,12,14].map(k=>item.v[k]),['14/12/2026','LII','AMARELADA','738,4'])
  }
 })
+test('Vibra aceita o separador de OCR em límpido e isento, sem assumir análise ausente',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ const aspect=s=>extract('VIBRA GASOLINA COMUM '+s)[0].v[11]
+ assert.equal(aspect('Homogênco, limpido « isento de impurezas'),'LII')
+ assert.equal(aspect('Homogêneo, límpido com impurezas'),'')
+ assert.equal(aspect(''),'')
+})
