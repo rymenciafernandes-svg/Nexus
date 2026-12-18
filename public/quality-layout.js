@@ -1,0 +1,99 @@
+// Locate the printed rules, independently of margins above and below the paper.
+// Input is a 720px-wide luminance image. Slopes describe dy / dx.
+function locateQualityGrid(gray,h){
+ if(h<510||h>1800)return null
+ const score=new Float32Array(h),slope=new Float32Array(h)
+ const edge=new Uint8Array(gray.length)
+ for(let i=2160;i<gray.length-2160;i++)
+ edge[i]=Math.max(0,Math.min(50,Math.min(gray[i-2160],gray[i+2160])-gray[i]))
+ const offsets=new Int32Array(117)
+ for(let k=-55;k<=55;k++){
+ for(let i=0;i<117;i++)offsets[i]=125+i*4+720*Math.round((i*4-235)*k/500)
+ for(let y=30;y<h-30;y++){
+ let s=0
+ for(let j=0;j<117;j++)s+=edge[y*720+offsets[j]]
+ if(s>score[y]){score[y]=s;slope[y]=k/500}
+ }
+ }
+ const peaks=[]
+ for(let y=34;y<h-34;y++)if(score[y]>117*8&&score[y]===Math.max(...score.subarray(y-4,y+5)))peaks.push(y)
+ let best=0,grid=null
+ for(const top of peaks)for(const mid of peaks){
+ const step=(mid-top)/2
+ if(step<16||step>39||Math.abs(slope[mid]-slope[top])>.023)continue
+ for(const last of peaks){
+ if(Math.abs(last-mid-step)>step*.17||Math.abs(slope[last]-slope[mid])>.022)continue
+ const footer=peaks.filter(y=>y>last+step*16&&y<last+step*20&&Math.abs(slope[y]-slope[mid])<.04).sort((a,b)=>score[b]-score[a])[0]
+ if(!footer)continue
+ const points=score[top]+score[mid]+score[last]+score[footer]
+ if(points>best){
+ best=points
+ grid={top,mid,last,footer,tilt:slope[mid],footTilt:slope[footer],scale:(footer-last)/475}
+ }
+ }
+ }
+ return grid
+}
+if(typeof module!=='undefined')module.exports=locateQualityGrid
+
+// Use the four printed lines as reference points instead of fixed photo coordinates.
+function qualityRegions(img){
+ const preview=document.createElement('canvas')
+ const h=Math.round(img.height*720/img.width)
+ if(h<510||h>1800)return
+ preview.width=720;preview.height=h
+ const ctx=preview.getContext('2d')
+ ctx.drawImage(img,0,0,720,h)
+ const px=ctx.getImageData(0,0,720,h).data
+ const gray=new Uint8Array(720*h)
+ for(let i=0;i<gray.length;i++)gray[i]=(px[i*4]*3+px[i*4+1]*6+px[i*4+2])/10
+ const g=locateQualityGrid(gray,h)
+ if(!g)return
+ function strip(x,y,w,height,z=4,tilt=g.tilt){
+ const c=document.createElement('canvas')
+ c.width=w*z;c.height=height*z
+ const t=c.getContext('2d'),k=720*z/img.width
+ t.imageSmoothingQuality='high'
+ t.setTransform(k,-tilt*k,0,k,-x*z,(360*tilt-y)*z)
+ t.drawImage(img,0,0)
+ const pixels=t.getImageData(0,0,c.width,c.height),d=pixels.data,hist=new Uint32Array(256)
+ for(let i=0;i<d.length;i+=4){d[i]=Math.round(.3*d[i]+.6*d[i+1]+.1*d[i+2]);hist[d[i]]++}
+ const q=f=>{let n=f*d.length/4;return hist.findIndex(v=>(n-=v)<=0)}
+ const lo=q(.01),range=Math.max(1,q(.99)-lo)
+ for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=(d[i]-lo)*255/range
+ t.putImageData(pixels,0,0)
+ return c
+ }
+ const y=g.last+147*g.scale
+ return {
+ header:strip(48,g.top-119,615,164,2),
+ name:strip(223,g.top-15,310,14),
+ hand:strip(168,g.top-49,407,28),
+ date:strip(24,g.footer+1,228,19,4,g.footTilt),
+ pfe:strip(29,g.last+113*g.scale,460,23,3),
+ mass:strip(297,y-10,173,20,6),
+ table:strip(20,y-35,515,47,3),
+ analysis:strip(55,g.last+5,548,48,3)
+ }
+}
+function numberRegions(c){
+ const {width:w,height:h}=c
+ const t=c.getContext('2d'),d=t.getImageData(0,0,w,h).data
+ const groups=[]
+ for(let x=0;x<w;x++){
+ let n=0
+ for(let y=0;y<h;y++)if(d[(y*w+x)*4]<95)n++
+ if(n<4)continue
+ const last=groups.at(-1)
+ if(!last||x-last.end>h*.32)groups.push({start:x,end:x})
+ else last.end=x
+ }
+ return groups.filter(g=>g.end-g.start>.76*h&&g.end-g.start<1.75*h).slice(-2).map(g=>{
+ const out=document.createElement('canvas')
+ out.width=g.end-g.start+57;out.height=h+56
+ const ctx=out.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,out.width,out.height)
+ ctx.drawImage(c,g.start,0,out.width-56,h,28,28,out.width-56,h)
+ return out
+ })
+}

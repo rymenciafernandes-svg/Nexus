@@ -36,7 +36,7 @@ export function printForm({rows,config,limit}){
 }
 export const modelColors=['VERMELHO','AMARELADA','AMARELADA','AMARELO','INCOLOR']
 function emission(text){
- const m=text.match(/DATA\s+(?:DE\s+)?[EC]MI[S5]{1,2}[AIOH]{1,2}O?\s*[:.-]?\s*(\d\d)[.\/\s-]+(\d\d)[.\/\s-]+(20\d\d)\b/)
+ const m=text.match(/DAT[AU]\s+(?:DE\s+)?[EC]MI[S5]{1,2}[AIOHD]{1,2}O?\s*[:.-]?\s*(\d\d)[.\/\s-]+(\d\d)[.\/\s-]+(20\d\d)\b/)
  if(!m)return ''
  const [,d,month,y]=m
  return new Date(Date.UTC(+y,+month-1,+d)).toISOString().slice(0,10)===y+'-'+month+'-'+d?d+'/'+month+'/'+y:''
@@ -56,7 +56,9 @@ function vibra(text){
  const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
  const mass=text.match(/MASSA\s+ESPECIFICA\s*A?\s*20\s*[°º]?\s*[C€]\s*(?:KG\s*\/\s*M[3³])?\s*((?:[\d.,–—-]+[ \t]+)*[\d.,–—-]+)/)?.[1]||''
  const numbers=mass.match(/\b\d{3}[,.]\d+\b/g)||[]
- const result=numbers.length>=2&&/\d$/.test(mass)?numbers.at(-1).replace('.',','):''
+ // Recover a missing decimal separator only in a validated limit/result pair.
+ const afterPfe=text.match(/\bP\s*F\s*E\b[^\n]{0,70}\n[^\n]{0,65}?\b715[.,]?0\s*[-–— ]+\s*(\d{3})[.,]?(\d)\b(?![.,]\d)/)
+ const result=afterPfe?afterPfe[1]+','+afterPfe[2]:numbers.length>=2&&/\d$/.test(mass)?numbers.at(-1).replace('.',','):''
  const aspect=/HOMOGENEO,?\s+LIMPIDO E ISENTO DE IMPUREZAS|ASPECTO\s*[:=-]?\s*LII\b/.test(text)?'LII':''
  const color=text.match(/\bCOR[\s.:&–—-]+(AMARELAD[AO]|INCOLOR|VERMELH[AO]|AMAREL[AO]|VERDE|AZUL)\b/)?.[1]||''
  const alcohol=text.match(/ALCOOL ETILICO ANIDRO[^\d]{0,20}\d{1,2}[.,]\d+\s+\d{1,2}[.,]\d+\s+(\d{1,2}[.,]\d+)/)?.[1]||''

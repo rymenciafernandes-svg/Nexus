@@ -1,5 +1,5 @@
 // A separate frame per file lets cancellation stop the OCR worker as well.
-export function readQuality(file,signal,progress){
+export function readQuality(file,signal,progress,preview=()=>{}){
  return new Promise((resolve,reject)=>{
  const frame=document.createElement('iframe')
  frame.style && (frame.style.cssText='position:fixed;left:-5px;top:0;width:1px;height:1px;border:none;pointer-events:none')
@@ -27,6 +27,7 @@ export function readQuality(file,signal,progress){
  reset()
  total=setTimeout(timeout,/\.pdf$/i.test(file.name)?180000:75000)
  channel.port1.onmessage=({data})=>{
+ if(data?.previews)preview(data.previews)
  if(data?.progress){if(data.partial)partial=data.partial;stage=data.progress;reset();progress(stage);return}
  if(Array.isArray(data))finish(data)
  else finish(null,data?.error||'Falha no reconhecimento')
@@ -36,7 +37,7 @@ export function readQuality(file,signal,progress){
  if(done)return
  try{frame.contentWindow.postMessage(file,location.origin,[channel.port2])}catch{finish(null,'Erro ao abrir arquivo')}
  }
- frame.src='/quality-reader.html?v=5'
+ frame.src='/quality-reader.html?v=6'
  document.body.append(frame)
  })
 }

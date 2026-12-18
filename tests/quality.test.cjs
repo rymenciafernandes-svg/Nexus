@@ -73,3 +73,21 @@ test('Vibra não importa a referência das observações como NF sem cabeçalho'
  const [item]=extract('VIBRA GASOLINA COMUMC Cor - - Amarclada Data de emissio: 14.12 2026')
  assert.equal(item.p,1);assert.equal(item.v[12],'AMARELADA');assert.equal(item.v[1],'14/12/2026')
 })
+test('Massa logo abaixo de PFE utiliza resultado variável, com vírgula perdida só após 715,0',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ const read=s=>extract('VIBRA Gasolina comum C\nDestilação PFE 215 179\n'+s)[0].v[14]
+ assert.equal(read('Massa Específica a 20°C kg/m3 715,0 - 7313'),'731,3')
+ assert.equal(read('7150 — 746,8 ASTM'),'746,8')
+ assert.equal(read('715,0 -'),'')
+ assert.equal(read('715,0 - 12.000'),'')
+ assert.equal(read('713,0 - 7313'),'')
+})
+test('Detecta a posição da tabela pelo alinhamento das linhas inclinadas',()=>{
+ const locate=require('../public/quality-layout.js')
+ const gray=new Uint8Array(720*1280).fill(235)
+ assert.equal(locate(gray,1280),null)
+ for(const y of [289,343,369,841])for(let x=90;x<630;x++)gray[(y+Math.round((x-360)*-.04))*720+x]=65
+ const grid=locate(gray,1280)
+ assert.equal(grid.last,369)
+ assert.equal(grid.footer,841)
+})

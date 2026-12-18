@@ -1,4 +1,5 @@
 <!doctype html><meta charset="utf-8">
+<script src="/quality-layout.js?v=1"></script>
 <script>
 const cdn=location.origin+'/quality-assets/'
 let notify=()=>{},fail=()=>{}
@@ -21,6 +22,44 @@ async function ocr(image){
  }
  return (await worker.recognize(image,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text
 }
+async function scanRegions(parts,header){
+ const read=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
+ let text='VIBRA\n'+header
+ notify('Conferindo N e Q',text,{hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
+ await worker.setParameters({tessedit_pageseg_mode:'7'})
+ try{
+ const hand=await read(parts.hand)
+ text='VIBRA\n'+hand+'\n'+header
+ const name=await read(parts.name)
+ text+='\n'+name+'\n'+await read(parts.date)
+ notify('Conferindo a linha abaixo de Destilação PFE',text)
+ const pfe=await read(parts.pfe)
+ const table=await read(parts.table)
+ text+='\n'+pfe+'\n'+table
+ if(/P\s*F\s*E|ESPEC[IÍ]FICA/i.test(pfe+' '+table)){
+ const cells=numberRegions(parts.mass)
+ await worker.setParameters({tessedit_char_whitelist:'0123456789.,-'})
+ const pair=await read(parts.mass)
+ const match=pair.match(/^715[,.]?0\s*[- ]+\s*(\d{3}[.,]?\d)$/)
+ let result=match?.[1]
+ if(cells.length===2){
+ const left=await read(cells[0])
+ if(/^715[.,]?0$/.test(left)){
+ const right=cells[1],t=right.getContext('2d')
+ const img=t.getImageData(0,0,right.width,right.height)
+ for(let i=0;i<img.data.length;i+=4)img.data[i]=img.data[i+1]=img.data[i+2]=img.data[i]<115?0:255
+ t.putImageData(img,0,0)
+ const val=await read(right)
+ if(/^\d{3}[.,]?\d$/.test(val))result=result&&result.replace(/\D/g,'')!==val.replace(/\D/g,'')?'':val
+ }
+ }
+ if(result)text+='\nDestilação PFE\nMassa específica a 20°C 715,0 - '+result+'\n'
+ }
+ }finally{await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})}
+ text+='\n'+await read(parts.analysis)
+ notify('Conferindo a tabela',text)
+ return text
+}
 async function photo(file){
  const img=await createImageBitmap(file)
  function crop(x,y,w,h,width){
@@ -39,11 +78,14 @@ async function photo(file){
  try{
  // Prioritize small, high contrast regions before full-page recognition.
  notify('Identificando o produto')
- const header=await ocr(crop(130,0,920,260,1450))
+ const parts=qualityRegions(img)
+ const header=await ocr(parts?.header||crop(130,0,920,260,1450))
  let text=header
  const partial=()=>{if(/VIBRA|GASOLINA|DIESEL|ETANOL/i.test(text))notify('Conferindo os resultados',text)}
  partial()
- if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
+ if(parts&&/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
+ text=await scanRegions(parts,header)
+ }else if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
  const line=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
@@ -63,7 +105,7 @@ async function photo(file){
  const center=crop(148,22,880,1220,1760)
  const data=(await worker.recognize(center,{}, {text:true,blocks:true,hocr:false,tsv:false})).data
  const full=data.text
- if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header+'\n'+full))return full
+ if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(text+'\n'+full))return full
  text='VIBRA\n'+text+'\n'+full
  partial()
  const lines=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines))
@@ -99,7 +141,7 @@ onmessage=async e=>{
  const port=e.ports[0],f=e.data
  try{
  fail=()=>port.postMessage({error:'Não foi possível iniciar ou concluir o reconhecimento'})
- notify=(progress,partial)=>port.postMessage({progress,partial})
+ notify=(progress,partial,previews)=>port.postMessage({progress,partial,previews})
  notify('Abrindo documento')
  const pages=[]
  if(/\.pdf$/i.test(f.name)){

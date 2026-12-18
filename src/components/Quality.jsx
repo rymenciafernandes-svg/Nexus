@@ -14,6 +14,7 @@ function fit(frame){
 export default function Quality({companyId}){
  const [config,C]=useState(defaults)
  const [rows,R]=useState([]),[limit,L]=useState(2),[msg,M]=useState(''),[history,H]=useState([]),[busy,B]=useState(true),[ready,D]=useState(false)
+ const clips=useRef(new Map())
  const photos=useRef(new Map())
  useEffect(()=>()=>{for(const url of photos.current.values())URL.revokeObjectURL(url)},[])
  const pending=rows.some(r=>r.vibra&&(r.p<0||[0,1,6,14].some(k=>!r.v[k].trim())))
@@ -47,19 +48,21 @@ export default function Quality({companyId}){
  if(controller.signal.aborted)break
  const status=label=>M((files.indexOf(f)+1)+'/'+files.length+' · '+f.name+' · '+label)
  status('Preparando arquivo')
+ let previews
  const fallback=()=>{
  const row=fresh(-1,{},f.name)
  row.vibra=true
  if(f.type.startsWith('image/')){
  row.photoId=crypto.randomUUID()
  photos.current.set(row.photoId,URL.createObjectURL(f))
+ if(previews)clips.current.set(row.photoId,previews)
  }
  next.push(row)
  }
  try{
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).join('.')
  if(seen.current.has(hash)){notes.push(f.name+' já foi lido.');continue}
- const pages=await readQuality(f,controller.signal,status)
+ const pages=await readQuality(f,controller.signal,status,data=>{previews=data})
  if(pages.warning)notes.push(pages.warning)
  let count=0
  pages.forEach((text,i)=>{
@@ -72,6 +75,7 @@ export default function Quality({companyId}){
  if(f.type.startsWith('image/')){
  row.photoId=crypto.randomUUID()
  photos.current.set(row.photoId,URL.createObjectURL(f))
+ if(previews)clips.current.set(row.photoId,previews)
  }
  }
  next.push(row);count++}
@@ -115,7 +119,11 @@ export default function Quality({companyId}){
  <p role="status">{msg}</p></article>
  {rows.map(({p,v,source,vibra,photoId},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]||'Escolha o produto'} · NF {v[6]||'pendente'} {source}</summary>
  {vibra&&<div className="my-3"><p>Vibra · Confira N (nota fiscal) e Q (litros) com a anotação à mão. A data de coleta usa a emissão. Confira a massa na coluna Resultado.</p>
- {photos.current.has(photoId)&&<details open><summary>Conferir foto original</summary><div style={{maxHeight:320,overflow:'auto'}}><img src={photos.current.get(photoId)} alt="Boletim enviado" style={{width:'100%'}}/></div></details>}</div>}
+ {clips.current.has(photoId)&&<div className="grid gap-3 md:grid-cols-2 my-3">
+ <div><b>N e Q · Confira a escrita à mão</b><img src={clips.current.get(photoId).hand} alt="Trecho manuscrito do boletim" style={{width:'100%'}}/></div>
+ <div><b>Massa a 20 °C · Resultado à direita do limite</b><img src={clips.current.get(photoId).table} alt="Destilação PFE e massa específica" style={{width:'100%'}}/></div>
+ </div>}
+ {photos.current.has(photoId)&&<details open={!clips.current.has(photoId)}><summary>Conferir foto original</summary><div style={{maxHeight:320,overflow:'auto'}}><img src={photos.current.get(photoId)} alt="Boletim enviado" style={{width:'100%'}}/></div></details>}</div>}
  <fieldset disabled={busy} className="grid md:grid-cols-3 gap-3 mt-3 min-w-0">
  <label>Produto<select value={p} onChange={e=>update(rows.map((r,j)=>j===i?{...r,p:+e.target.value,v:r.v.map((x,k)=>[11,12,14,15,16].includes(k)?'':x)}:r))}><option value={-1} disabled>Selecione o produto</option>{fuels.map((f,j)=><option key={f} value={j}>{f}</option>)}</select></label>
  {[0,1,6,14,11,12,13,15,16,...fixed].map(k=>applies(p,k)?<label key={k}>{vibra&&k===6?'N · Nota fiscal':vibra&&k===0?'Q · Volume (litros)':vibra&&k===1?'Data de emissão (coleta)':fields[k]}<input value={v[k]} placeholder={k===1?'DD/MM/AAAA':k===14?'Conferir no boletim':''} onChange={e=>update(rows.map((r,j)=>j===i?{...r,v:v.map((x,t)=>t===k?e.target.value:x)}:r))}/></label>:null)}
