@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8">
-<script src="/quality-layout.js?v=2"></script>
+<script src="/quality-layout.js?v=3"></script>
 <script>
 const cdn=location.origin+'/quality-assets/'
 let notify=()=>{},fail=()=>{}
@@ -22,38 +22,61 @@ async function ocr(image){
  }
  return (await worker.recognize(image,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text
 }
+function resized(source,ratio,threshold=0){
+ const c=document.createElement('canvas')
+ c.width=source.width;c.height=Math.round(source.height*ratio)
+ const ctx=c.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
+ ctx.drawImage(source,0,0,c.width,c.height)
+ if(threshold){
+ const pixels=ctx.getImageData(0,0,c.width,c.height),d=pixels.data
+ for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=d[i]<threshold?0:255
+ ctx.putImageData(pixels,0,0)
+ }
+ return c
+}
 async function scanRegions(parts,header){
+ const {strip,g}=parts
  const read=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
  let text='VIBRA\n'+header
  notify('Conferindo N e Q',text,{hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
  const hand=await read(parts.hand)
- text='VIBRA\n'+hand+'\n'+header
- const name=await read(parts.name)
- text+='\n'+name+'\n'+await read(parts.date)
+ text='VIBRA\n'+hand+'\n'+header+'\n'+await read(parts.name)
+ const aspect=await read(strip(360,g.last+5,274,21,4))
+ const color=await read(strip(360,g.last+26,274,22,4))
+ text+='\nAspecto '+aspect+'\nCor '+color
+ notify('Conferindo a emissão',text)
+ const label=await read(parts.date)
+ await worker.setParameters({tessedit_char_whitelist:'0123456789.,/'})
+ const dates=[]
+ for(const z of [4,5,3]){
+ const digits=(await read(strip(75,g.footer+1,148,18,z,g.footTilt))).replace(/[^0-9]/g,'')
+ if(/^\d{4}20\d{2}$/.test(digits))dates.push(digits)
+ if(dates.length===2&&dates[0]===dates[1])break
+ }
+ const date=dates.find((s,i)=>dates.indexOf(s)!==i)
+ text+='\n'+(date?'Data de emissão: '+date.slice(0,2)+'/'+date.slice(2,4)+'/'+date.slice(4):label)
  notify('Conferindo a linha abaixo de Destilação PFE',text)
+ await worker.setParameters({tessedit_char_whitelist:''})
  const pfe=await read(parts.pfe)
- const table=await read(parts.table)
- text+='\n'+pfe+'\n'+table
- if(/P\s*F\s*E|ESPEC[IÍ]FICA/i.test(pfe+' '+table)){
  const cells=numberRegions(parts.mass)
  await worker.setParameters({tessedit_char_whitelist:'0123456789.,-'})
- const pair=await read(parts.mass)
- const match=pair.match(/^715[,.]?0\s*[- ]+\s*(\d{3}[.,]?\d)$/)
- let result=match?.[1]
  if(cells.length===2){
- const left=await read(cells[0])
- if(/^715[.,]?0$/.test(left)){
- const right=cells[1],t=right.getContext('2d')
- const img=t.getImageData(0,0,right.width,right.height)
- for(let i=0;i<img.data.length;i+=4)img.data[i]=img.data[i+1]=img.data[i+2]=img.data[i]<115?0:255
- t.putImageData(img,0,0)
- const val=await read(right)
- if(/^\d{3}[.,]?\d$/.test(val))result=result&&result.replace(/\D/g,'')!==val.replace(/\D/g,'')?'':val
+ const [left,right]=cells
+ let limit=await read(left)
+ if(/^715[.,]?0$/.test(limit)||/^715[.,]?0$/.test(limit=await read(resized(left,.7)))){
+ const candidates=[]
+ for(const [ratio,threshold] of [[.5,0],[.7,0],[.5,145],[.85,145]]){
+ const value=await read(resized(right,ratio,threshold))
+ if(/^\d{3}[.,]?\d$/.test(value))candidates.push(value.replace(/[.,]/g,''))
+ if(candidates.length===2&&candidates[0]===candidates[1])break
  }
+ const agreed=candidates.find((s,i)=>candidates.indexOf(s)!==i)
+ const result=agreed||(new Set(candidates).size===1?candidates[0]:null)
+ if(result)text+='\n'+pfe+'\nMassa específica a 20°C '+'715,0'+' - '+result.slice(0,3)+','+result[3]
  }
- if(result)text+='\nDestilação PFE\nMassa específica a 20°C 715,0 - '+result+'\n'
  }
  }finally{await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})}
  text+='\n'+await read(parts.analysis)
@@ -83,7 +106,7 @@ async function photo(file){
  let text=header
  const partial=()=>{if(/VIBRA|GASOLINA|DIESEL|ETANOL/i.test(text))notify('Conferindo os resultados',text)}
  partial()
- if(parts&&/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
+ if(parts&&/VIBRA|BOLETIM|CONFORMIDADE|GASOLINA|DIESEL|ETANOL|TANQUE|PRODUTO/i.test(header)){
  text=await scanRegions(parts,header)
  }else if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
  await worker.setParameters({tessedit_pageseg_mode:'7'})
@@ -102,12 +125,13 @@ async function photo(file){
  }
  notify('Lendo a tabela e a emissão')
  // Skip the dark margins and re-read the labeled rows when the sheet moved.
- const center=crop(148,22,880,1220,1760)
+ const center=parts?parts.strip(64,parts.g.last-8,578,Math.round(258*parts.g.scale),3):crop(148,22,880,1220,1760)
  const data=(await worker.recognize(center,{}, {text:true,blocks:true,hocr:false,tsv:false})).data
  const full=data.text
  if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(text+'\n'+full))return full
  text='VIBRA\n'+text+'\n'+full
  partial()
+ if(parts)return text
  const lines=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines))
  const row=async (line,start,end,offset=0)=>{
  const {y0,y1}=line.bbox

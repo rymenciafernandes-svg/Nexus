@@ -66,6 +66,7 @@ function qualityRegions(img){
  }
  const y=g.last+147*g.scale
  return {
+ strip,g,
  header:strip(48,g.top-119,615,164,2),
  name:strip(223,g.top-15,310,14),
  hand:strip(168,g.top-49,407,28),

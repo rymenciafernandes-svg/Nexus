@@ -97,3 +97,10 @@ test('Leitura por faixas mantém campos impressos quando N e Q não são legíve
  assert.equal(r.p,1)
  assert.deepEqual([0,1,6,11,12,14].map(k=>r.v[k]),['','14/12/2026','','LII','AMARELADA','731,3'])
 })
+test('Linhas da coluna Resultado lidas com o motor de português',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ for(const color of ['Amaretada','Amarciada','Amarelada']){
+ const [item]=extract('VIBRA\nGASOLINA COMUM C\nData de emissão: 14.12 2026\nAspecto Homogênco, límpido e isento de impurezas VISUAL\nCor - '+color+' VISUAL\nMassa específica a 20°C 715,0 - 738,4')
+ assert.deepEqual([1,11,12,14].map(k=>item.v[k]),['14/12/2026','LII','AMARELADA','738,4'])
+ }
+})

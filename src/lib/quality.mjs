@@ -49,8 +49,8 @@ function vibra(text){
  const volume=pair?.[2]||''
  text=text.replace(/\bG[A4]S[O0]L\s*[I1]N[A4]\s*(?:C\s*)?C[O0]M[UÜ]M[C]?\b/g,'GASOLINA COMUM')
  .replace(/\bGASOLINA\s*(?:C\s*)?PREMIUMC?\b/g,'GASOLINA PREMIUM')
- .replace(/\bAMAR[CÉ]LADA\b/g,'AMARELADA')
- .replace(/HOMOGE?T?NEO,?\s+LIMPID[OE]\s+[EC¢]\s+ISENTO DE (?:IM|UN)PUREZAS/g,'HOMOGENEO LIMPIDO E ISENTO DE IMPUREZAS')
+ .replace(/\bAMAR[CE][ILT]ADA\b/g,'AMARELADA')
+ .replace(/HOMOGE?T?N[EC]O,?\s+LIMPID[OE]\s+[EC¢]\s+ISENTO DE (?:IM|UN)PUREZAS/g,'HOMOGENEO LIMPIDO E ISENTO DE IMPUREZAS')
  const products=text.match(/(?:OLEO\s+)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
  const product=products[0]||''
  const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
@@ -59,7 +59,7 @@ function vibra(text){
  // Recover a missing decimal separator only in a validated limit/result pair.
  const afterPfe=text.match(/\bP\s*F\s*E\b[^\n]{0,70}\n[^\n]{0,65}?\b715[.,]?0\s*[-–— ]+\s*(\d{3})[.,]?(\d)\b(?![.,]\d)/)
  const result=afterPfe?afterPfe[1]+','+afterPfe[2]:numbers.length>=2&&/\d$/.test(mass)?numbers.at(-1).replace('.',','):''
- const aspect=/HOMOGE?T?NEO,?\s+LIMPIDO E ISENTO DE IMPUREZAS|ASPECTO\s*[:=-]?\s*LII\b/.test(text)?'LII':''
+ const aspect=/HOMOGE?T?N[EC]O,?\s+LIMPIDO E ISENTO DE IMPUREZAS|ASPECTO\s*[:=-]?\s*LII\b/.test(text)?'LII':''
  const color=text.match(/\bCOR[\s.:&–—-]+(AMARELAD[AO]|INCOLOR|VERMELH[AO]|AMAREL[AO]|VERDE|AZUL)\b/)?.[1]||''
  const alcohol=text.match(/ALCOOL ETILICO ANIDRO[^\d]{0,20}\d{1,2}[.,]\d+\s+\d{1,2}[.,]\d+\s+(\d{1,2}[.,]\d+)/)?.[1]||''
  if(new Set(products.map(v=>v.replace(/^(OLEO\s+)|\s/g,''))).size>1)throw Error('Vários produtos')
