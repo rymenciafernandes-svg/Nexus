@@ -47,7 +47,7 @@ async function photo(file){
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
  const line=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
- if(!/GASOLINA|DIESEL|ETANOL/i.test(header)){
+ if(!/GASOLINA\s+(COMUM|PREMIUM)|DIESEL\s*B?S\s*(10|500)|ETANOL/i.test(header)){
  text+='\n'+await line(crop(450,163,310,36,1240));partial()
  }
  const date=await line(crop(111,1090,230,30,1150))
@@ -59,9 +59,39 @@ async function photo(file){
  }finally{await worker.setParameters({tessedit_pageseg_mode:'6'})}
  }
  notify('Lendo a tabela e a emissão')
- const full=await ocr(crop(0,0,1152,1536,Math.min(1450,img.width*2,Math.max(200,Math.round(2000*img.width/img.height)))))
- if(!/VIBRA/i.test(header))return full
- return text+'\n'+full
+ // Skip the dark margins and re-read the labeled rows when the sheet moved.
+ const center=crop(148,22,880,1220,1760)
+ const data=(await worker.recognize(center,{}, {text:true,blocks:true,hocr:false,tsv:false})).data
+ const full=data.text
+ if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header+'\n'+full))return full
+ text='VIBRA\n'+text+'\n'+full
+ partial()
+ const lines=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines))
+ const row=async (line,start,end,offset=0)=>{
+ const {y0,y1}=line.bbox
+ const h=Math.max(18,y1-y0),y=Math.max(0,y0+offset*h-h*.32)
+ const region=crop(start,22+y*1220/center.height,end-start,1.75*h*1220/center.height,Math.min(1650,(end-start)*4))
+ return (await worker.recognize(region,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
+ }
+ await worker.setParameters({tessedit_pageseg_mode:'7'})
+ try{
+ const product=lines.find(l=>/produto|gasolina|comum|premium|diesel|etanol/i.test(l.text))
+ if(product&&!/GASOLINA\s+(?:COMUM|PREMIUM)|DIESEL\s*B?S\s*(10|500)|ETANOL/i.test(text)){
+ text+='\n'+await row(product,385,950,/produto/i.test(product.text)?1:0)
+ partial()
+ }
+ const date=lines.find(l=>/data de|emiss/i.test(l.text)&&l.bbox.y0>center.height*.55)
+ if(date)text+='\n'+await row(date,70,505)
+ const color=lines.find(l=>/^\s*cor\b/i.test(l.text))
+ if(color)text+='\nCor '+await row(color,560,883)
+ const mass=lines.find(l=>/espec[ií]fica|massa.*20/i.test(l.text))
+ if(mass){
+ const reading=await row(mass,490,845)
+ const vals=reading.match(/\b\d{3}[.,]\d+\b/g)
+ if(vals?.length===2&&/[-–—]/.test(reading))text+='\nMassa específica a 20°C '+vals.join(' - ')
+ }
+ }finally{await worker.setParameters({tessedit_pageseg_mode:'6'})}
+ return text
  }finally{img.close()}
 }
 onmessage=async e=>{

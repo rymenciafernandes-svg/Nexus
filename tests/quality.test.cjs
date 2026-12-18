@@ -64,3 +64,12 @@ test('Leitura mantém os campos parciais quando falha a etapa seguinte',async()=
  assert.match(pages.warning,/parcial/)
  }finally{delete global.document;delete global.location}
 })
+test('Vibra não importa a referência das observações como NF sem cabeçalho',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ for(const text of ['VIBRA OBS TQ104/107 Nº 94228.2026 QUA02323','Vibra N: 94228.2026 Q: 1000','VIBRA Nº 94228 2026']){
+ const [r]=extract(text)
+ assert.equal(r.v[6],'');assert.equal(r.v[0],'')
+ }
+ const [item]=extract('VIBRA GASOLINA COMUMC Cor - - Amarclada Data de emissio: 14.12 2026')
+ assert.equal(item.p,1);assert.equal(item.v[12],'AMARELADA');assert.equal(item.v[1],'14/12/2026')
+})
