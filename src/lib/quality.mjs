@@ -14,10 +14,14 @@ export function sheets(rows,limit=2){
  }
  return pages
 }
+function visualValue(p,i){
+ return i===11?'LII':i===12?modelColors[p]:''
+}
 export function cell(col,p,i,config){
  if(!applies(p,i))return 'não aplica'
- const vals=col.map(r=>String(r.v[i]||'').trim())
- if(!vals.length)return fixed.includes(i)?config[i+3]:''
+ const standard=visualValue(p,i)
+ if(!col.length)return fixed.includes(i)?config[i+3]:standard
+ const vals=col.map(r=>String(r.v[i]||'').trim()||standard)
  if(vals.every(v=>!v))return ''
  if((fixed.includes(i)||i===1)&&vals.every(v=>v===vals[0]))return vals[0]
  // Keep actual differences visible. Numeric results always stay paired with the NF.
@@ -29,7 +33,9 @@ export function cell(col,p,i,config){
 }
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export function printForm({rows,config,limit}){
- const pages=sheets(rows.length?rows:[{p:0,v:config.slice(3)}],limit)
+ const pages=sheets(rows,limit)
+ // A blank form has no receipts, including in the first column.
+ if(!pages.length)pages.push({cols:fuels.map(()=>[])})
  const legend=(title,lines)=>'<div><b>'+title+'</b>'+lines.map(l=>'<div>'+l+'</div>').join('')+'</div>'
  return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Registro das Análises de Qualidade</title><style>@page{size:A4 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font:10pt Arial,sans-serif;color:#111;text-align:center;background:#ddd}section{background:white;padding:14mm 13mm 0;width:297mm;height:209mm;break-after:page}section:last-child{break-after:auto}h1,h2,h3{margin:0;line-height:7mm}h1{font:bold italic 16pt Arial;margin-bottom:1mm}h2{font-size:15pt}h3{font-size:11pt}table{border-collapse:collapse;table-layout:fixed;width:100%}td,th{border:.25mm solid #222;height:5.3mm;padding:0 .7mm;overflow-wrap:anywhere}th{font-size:10pt;height:6mm}td:first-child,th:first-child{width:14%}td:first-child{font-weight:400;font-size:9pt}td{font-weight:600;font-size:9pt}tr.plate td{height:9mm}header{border:solid .25mm;border-bottom:none;text-align:left;font-size:11pt;font-weight:bold}header div{border-bottom:.25mm solid;padding:.45mm 1mm}table.analysis td{font-weight:400}table.analysis td:first-child{text-align:left;font-style:italic}aside{display:flex;justify-content:space-between;padding:1mm 25mm 0 3mm;text-align:left;line-height:5.2mm;font-size:9pt}aside b{display:block;border-bottom:.25mm solid;text-align:center}footer{margin:6mm auto 0;width:125mm;border-top:.25mm solid;line-height:6mm;font-size:10pt}@media print{body{background:white}}</style><body>'+pages.map(({cols})=>{
  const line=(label,i)=>'<tr class="'+(i===7?'plate':'')+'"><td>'+label+'</td>'+cols.map((col,p)=>{
@@ -47,7 +53,7 @@ export function withVisualDefaults(row){
  const values=[...v],fromModel=[...(row.fromModel||[])]
  for(const k of [11,12]){
  if(String(values[k]||'').trim())continue
- values[k]=k===11?'LII':modelColors[p]
+ values[k]=visualValue(p,k)
  if(!fromModel.includes(k))fromModel.push(k)
  }
  return {...row,v:values,fromModel}
@@ -58,7 +64,7 @@ export function changeFuel(row,p){
 }
 export function visualDifferences({p,v}){
  if(!modelColors[p])return []
- return [11,12].filter(k=>v[k]?.trim()&&v[k].trim().toUpperCase()!==(k===11?'LII':modelColors[p]))
+ return [11,12].filter(k=>v[k]?.trim()&&v[k].trim().toUpperCase()!==(visualValue(p,k)))
 }
 function emission(text){
  const m=text.match(/DAT[AU]\s+(?:DE\s+)?[EC]MI[S5]{1,2}[AIOHD]{1,2}O?\s*[:;.-]?\s*(\d\d)[.\/\s-]+(\d\d)[.\/\s-]+(20\d\d)\b/)

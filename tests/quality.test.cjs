@@ -249,3 +249,21 @@ test('O scanner reconhece as quatro linhas em página inteira e rejeita a orient
  assert.equal(locate(gray,1010,true).last,297)
  assert.equal(locate(gray.reverse(),1010,true),null)
 })
+test('A4 em branco ou parcialmente preenchido traz o modelo nas cinco colunas, inclusive nas folhas extras',async()=>{
+ const {printForm,defaults,fields}=await import('../src/lib/quality.mjs')
+ const config=[...defaults]
+ config[5]='Distribuidora'
+ const row={p:1,v:fields.map((_,i)=>i===6?'123456':i===14?'730,2':'')}
+ for(const rows of [[],[{p:-1,v:[]}],[row],[row,row,row]]){
+ const html=printForm({rows,config,limit:2})
+ const pages=html.split('<section>').slice(1)
+ assert.equal(pages.length,rows.length===3?2:1)
+ for(const page of pages){
+ const cells=label=>page.split('<td>'+label+'</td>')[1].split('</tr>')[0].match(/<td [^>]*>[^<]*<\/td>/g).map(s=>s.replace(/<[^>]*>/g,''))
+ assert.deepEqual(cells('aspecto'),Array(5).fill('LII'))
+ assert.deepEqual(cells('cor'),['VERMELHO','AMARELADA','AMARELADA','AMARELO','INCOLOR'])
+ assert.deepEqual(cells('Distribuidor'),Array(5).fill('Distribuidora').map((v,i)=>i===1&&rows[0]?.p===1?'':v))
+ for(const i of [0,1,6,14])assert.ok(cells(fields[i]).every((x,j)=>!x||j===1&&rows[0]?.p===1))
+ }
+ }
+})

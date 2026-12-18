@@ -143,7 +143,7 @@ export default function Quality({companyId}){
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
 
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
- <p className="small">Leitor 12 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <p className="small">Leitor 13 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
  {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>
@@ -165,7 +165,7 @@ export default function Quality({companyId}){
  {p>=0&&(!v[11]?.trim()||!v[12]?.trim())&&<button type="button" onClick={()=>update(rows.map((r,j)=>j===i?withVisualDefaults(r):r))}>Restaurar campos vazios do modelo</button>}
  <button onClick={()=>{seen.current.clear();update(rows.filter((_,j)=>j!==i))}}>Remover item {i+1}</button></fieldset></details></article>)}
  <article className="space-y-3"><h2>Prévia · {sheets(rows,limit).length||1} folha(s) A4</h2>
- <p className="small">Datas diferentes abrem folhas separadas. Aspecto e cor iguais aparecem uma vez por produto. O traço separa os valores de cada nota na ordem de entrada. Reticências indicam um dado ausente. Confira as análises do posto antes de assinar.</p>
+ <p className="small">Datas diferentes abrem folhas separadas. Nas colunas sem recebimento, o aspecto e a cor são os padrões do modelo. O traço separa os valores de cada nota na ordem de entrada. Reticências indicam um dado ausente. Confira as análises do posto antes de assinar.</p>
  {warnings.map(w=><p key={w} className="text-amber-400">{w}</p>)}
  <div className="overflow-auto"><iframe ref={frame} title="Prévia A4" srcDoc={html} onLoad={()=>fit(frame.current)} style={{width:1130,maxWidth:"none",height:610,border:0}}/></div>
  {pending&&<p>Antes de imprimir, complete produto, N, Q, emissão e massa específica dos boletins Vibra.</p>}
