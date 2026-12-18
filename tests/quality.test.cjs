@@ -222,3 +222,30 @@ test('O modelo preserva e sinaliza resultados visuais diferentes',async()=>{
  assert.equal(cell([a,b],3,11,defaults),'LII – TI')
  assert.equal(cell([a,b],3,12,defaults),'AMARELO – VERMELHO')
 })
+test('PDF mantém páginas separadas, inclusive quando ocorre falha depois da primeira',async()=>{
+ const {readQuality}=await import('../src/lib/qualityRead.mjs')
+ global.location={origin:'https://example.org'}
+ global.document={createElement:()=>({remove(){}}),body:{append(frame){
+ frame.contentWindow={postMessage(f,_,[port]){
+ port.postMessage({count:3,index:0,progress:'Pág. 1',previews:{ink:{q:'2000'}}})
+ port.postMessage({count:3,index:0,completed:'GASOLINA COMUM'})
+ port.postMessage({count:3,index:1,progress:'Pág. 2',partial:'ETANOL',previews:{ink:{q:'5000'}}})
+ port.postMessage({error:'Falha'});port.close()
+ }}
+ queueMicrotask(()=>frame.onload())
+ }}}
+ try{
+ const clips=[]
+ const pages=await readQuality({name:'teste.pdf'},new AbortController().signal,()=>{},(v,i)=>clips[i]=v.ink.q)
+ assert.deepEqual([...pages],['GASOLINA COMUM','ETANOL',''])
+ assert.deepEqual(clips,['2000','5000'])
+ assert.match(pages.warning,/parcial/)
+ }finally{delete global.document;delete global.location}
+})
+test('O scanner reconhece as quatro linhas em página inteira e rejeita a orientação invertida',()=>{
+ const locate=require('../public/quality-layout.js')
+ const gray=new Uint8Array(720*1010).fill(254)
+ for(const y of [180,259,297,869])for(let x=20;x<700;x++)gray[y*720+x]=20
+ assert.equal(locate(gray,1010,true).last,297)
+ assert.equal(locate(gray.reverse(),1010,true),null)
+})

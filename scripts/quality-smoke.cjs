@@ -112,6 +112,43 @@ server.listen(0,'127.0.0.1',async()=>{
  await last.locator('[data-field="12"]').fill('AMARELO')
  if(!await last.getByText('Conferir · modelo INCOLOR').isVisible())throw Error('Divergência visual sem aviso')
  console.log('Cinco padrões visuais e aviso de divergência verificados')
+ // Six-page scan, upside down. Use synthetic pages only.
+ const printed=await page.evaluate(async()=>{
+ const {readQuality}=await import('/qualityRead.mjs')
+ const c=document.createElement('canvas')
+ c.width=1440;c.height=2020
+ const ctx=c.getContext('2d')
+ ctx.setTransform(-2,0,0,-2,1440,2020)
+ ctx.fillStyle='white';ctx.fillRect(0,0,720,1010)
+ ctx.fillStyle='black';ctx.font='bold 18px sans-serif'
+ ctx.fillText('VIBRA BOLETIM DE CONFORMIDADE',70,65)
+ ctx.font='13px sans-serif'
+ ctx.fillText('GASOLINA COMUM C',245,175)
+ ctx.fillText('Data de emissão: 14.12.2026',15,883)
+ for(const y of [180,259,297,869])ctx.fillRect(10,y,685,1.5)
+ const jpg=atob(c.toDataURL('image/jpeg',.94).split(',')[1])
+ function fixture(brother){
+ let s='%PDF-1.4\n',offsets=[0]
+ const add=(i,str)=>{offsets.push(s.length);s+=i+' 0 obj\n'+str+'\nendobj\n'}
+ add(1,'<< /Type /Catalog /Pages 2 0 R >>')
+ add(2,'<< /Type /Pages /Kids [7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R] /Count 6 >>')
+ add(3,brother?'<< /Producer (Brother Scanner System Image Conversion) >>':'<< /Producer (Test) >>')
+ add(4,'<< /Type /XObject /Subtype /Image /Filter /DCTDecode /Width 1440 /Height 2020 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length 5 0 R >>\nstream\n'+jpg+'\nendstream')
+ add(5,String(jpg.length))
+ const draw='q 720 0 0 1010 0 0 cm /Im0 Do Q'
+ add(6,'<< /Length '+draw.length+' >>\nstream\n'+draw+'\nendstream')
+ for(let i=7;i<=12;i++)add(i,'<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 4 0 R >> >> /MediaBox [0 0 720 1010] /Contents 6 0 R >>')
+ const pos=s.length
+ s+='xref\n0 13\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 13 /Root 1 0 R /Info 3 0 R >>\nstartxref\n'+pos+'\n%%EOF'
+ return new File([Uint8Array.from(s,ch=>ch.charCodeAt(0))],'scan.pdf',{type:'application/pdf'})
+ }
+ const seen=new Set()
+ const result=await readQuality(fixture(true),new AbortController().signal,()=>{},(_,i)=>seen.add(i))
+ if(seen.size!==6)throw Error('Recortes de páginas ausentes')
+ return result
+ })
+ if(printed.length!==6||printed.some(s=>extract(s)[0]?.p!==1))throw Error('Falha na leitura de PDF invertido')
+ console.log('PDF de seis páginas invertidas reconhecido')
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })

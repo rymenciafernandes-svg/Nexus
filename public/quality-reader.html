@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8">
-<script src="/quality-ink.js?v=1"></script>
-<script src="/quality-layout.js?v=5"></script>
+<script src="/quality-ink.js?v=2"></script>
+<script src="/quality-layout.js?v=6"></script>
 <script>
 const cdn=location.origin+'/quality-assets/'
 let notify=()=>{},fail=()=>{}
@@ -43,7 +43,7 @@ async function scanTable(parts,read){
  await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})
  if(!col)return read(strip(65,g.last+3,573,Math.round(238*g.scale),3))
  const {x,rows}=col
- const visual=await read(strip(x-9,g.last+4,171,Math.round(66*g.scale),4))
+ const visual=await read(strip(x-9,g.last+4,parts.scan?238:171,Math.round((parts.scan?72:66)*g.scale),4))
  // Prefer compact OCR for the visual results. Search the remaining
  // rows too when another characteristic has moved the color down.
  let text=visual.split(/\n/).map(line=>'Resultado visual '+line).join('\n')
@@ -54,12 +54,12 @@ async function scanTable(parts,read){
  const label=await read(strip(56,y-10,205,24,3))
  if(/\b(?:cor|aspecto)\b/i.test(label))text+='\nResultado visual '+await read(strip(x-9,y-9,170,18,4))
  }
- const cells=numberRegions(strip(x-9,y-10,60,20,6))
+ const cells=numberRegions(parts.scan?strip(x-8,y-13,62,26,5):strip(x-9,y-10,60,20,6),parts.scan)
  if(cells.length!==1)continue
- const unit=await read(strip(x-160,y-9,85,18,5))
+ const unit=await read(parts.scan?strip(x-173,y-12,72,24,3):strip(x-160,y-9,85,18,5))
  let field=/k[geo]\s*[/'i]?\s*m/i.test(unit)?'Massa específica':/grau|inpm/i.test(unit)?'Teor alcoólico':/\(v\)/i.test(unit)?'Álcool etílico anidro':''
  if(!field&&!/ppm/i.test(unit)){
- const label=await read(strip(58,y-9,215,21,4))
+ const label=await read(parts.scan?strip(0,y-12,230,25,3):strip(58,y-9,215,21,4))
  if(/espec[ií]fica|massa.*20/i.test(label))field='Massa específica'
  if(/lcool et[ií]lico anidro/i.test(label))field='Álcool etílico anidro'
  if(/teor alco[oó]lico/i.test(label))field='Teor alcoólico'
@@ -88,11 +88,11 @@ async function scanRegions(parts,header,scanned){
  const {strip,g}=parts
  const read=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
  let text='VIBRA\n'+header
- const ink=scanned||typeof qualityInk==='undefined'?{}:qualityInk.recognize(parts.hand)
- if(!scanned)notify('Conferindo N e Q',text,{ink,hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
+ const ink=typeof qualityInk==='undefined'?{}:parts.scan?qualityInk.scan(parts.hand):scanned?{}:qualityInk.recognize(parts.hand)
+ notify('Conferindo N e Q',text,{ink,hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
- const hand=await read(parts.hand)
+ const hand=parts.scan?'':await read(parts.hand)
  text='VIBRA\n'+hand+'\n'+header+'\n'+await read(parts.name)
  if(/DIESEL/i.test(text))text+='\n'+await read(strip(255,g.top-16,227,16,3))
  notify('Conferindo a emissão',text)
@@ -131,7 +131,7 @@ async function photo(file,scanned=false){
  try{
  // Prioritize small, high contrast regions before full-page recognition.
  notify('Identificando o produto')
- const parts=qualityRegions(img)
+ const parts=qualityRegions(img,scanned)
  if(scanned&&!parts)return await ocr(img)
  const header=await ocr(parts?.header||crop(130,0,920,260,1450))
  let text=header
@@ -186,33 +186,91 @@ async function photo(file,scanned=false){
  return text
  }finally{img.close()}
 }
+// Brother image-only PDFs contain a single JPEG per sheet. Confirm the
+// page tree, drawing commands and stream boundaries before using originals.
+// Other layouts (including edited/searchable PDFs) go through PDF.js.
+function scannerSheets(buffer){
+ if(buffer.byteLength>32*1024*1024)return
+ const bytes=new Uint8Array(buffer),decoder=new TextDecoder('latin1')
+ if(!decoder.decode(bytes.subarray(0,512)).includes('/Producer (Brother Scanner System Image Conversion)'))return
+ const raw=decoder.decode(bytes)
+ if(/\/Encrypt|\/Prev\b|\/Rotate\b|\/Annots\b/.test(raw))return
+ const tree=raw.match(/\/Type\s*\/Pages\s*\/Kids\s*\[([\dR\s]+)\]\s*\/Count\s+(\d+)/)
+ if(!tree||+tree[2]>40)return
+ const pages=[...tree[1].matchAll(/(\d+)\s+0\s+R/g)]
+ if(!pages.length||pages.length!==+tree[2])return
+ const objects=new Map()
+ for(const m of raw.matchAll(/^([0-9]+) 0 obj\s*/gm))objects.set(m[1],m.index+m[0].length)
+ const obj=id=>objects.has(id)?raw.slice(objects.get(id),objects.get(id)+600).split('endobj')[0]:''
+ const sheets=[]
+ for(const [,id] of pages){
+ const page=obj(id),ref=page.match(/\/XObject\s*<<\s*\/(Im\d+)\s+(\d+) 0 R\s*>>/)
+ if(!ref||!page.includes('/Type /Page'))return
+ const draw=obj(page.match(/\/Contents\s+(\d+) 0 R/)?.[1])
+ if(!draw.includes('/'+ref[1]+' Do')||!/^stream\s+q\s+[\d.]+ 0 0 [\d.]+ 0 0 cm\s+\/Im\d+ Do\s+Q\s+endstream\s*$/m.test(draw))return
+ const img=obj(ref[2]),len=Number(obj(img.match(/\/Length\s+(\d+) 0 R/)?.[1]))
+ const header=img.match(/^[\s\S]*?\bstream\r?\n/)
+ if(!header||!img.includes('/DCTDecode')||!Number.isSafeInteger(len)||len<=4)return
+ const start=objects.get(ref[2])+header[0].length,end=start+len
+ if(bytes[start]!==255||bytes[start+1]!==216||bytes[end-2]!==255||bytes[end-1]!==217)return
+ sheets.push(new Blob([bytes.subarray(start,end)],{type:'image/jpeg'}))
+ }
+ return sheets
+}
+async function pdfPage(pdf,i){
+ const page=await pdf.getPage(i)
+ try{
+ const content=await page.getTextContent()
+ const text=content.items.map(x=>x.str).join(' ')
+ if(text.trim().length>=45)return text
+ const canvas=document.createElement('canvas'),size=page.getViewport({scale:1})
+ const viewport=page.getViewport({scale:2200/Math.max(size.width,size.height)})
+ canvas.width=viewport.width;canvas.height=viewport.height
+ await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+ return await photo(canvas,true)
+ }finally{page.cleanup()}
+}
 onmessage=async e=>{
  if(e.origin!==location.origin||e.source!==parent||!e.ports.length)return
  const port=e.ports[0],f=e.data
+ let index=0,count=0,pdf,stage='abertura',partial=''
+ fail=()=>port.postMessage({error:'Falha na etapa de '+stage+(count?' · página '+(index+1):'')})
+ notify=(progress,text,previews)=>{
+ if(text)partial=text
+ port.postMessage({index,count,progress:(count?'Página '+(index+1)+' de '+count+' · ':'')+progress,partial:text,previews})
+ }
  try{
- fail=()=>port.postMessage({error:'Não foi possível iniciar ou concluir o reconhecimento'})
- notify=(progress,partial,previews)=>port.postMessage({progress,partial,previews})
  notify('Abrindo documento')
- const pages=[]
- if(/\.pdf$/i.test(f.name)){
+ if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'){
+ stage='leitura da foto'
+ port.postMessage([await photo(f)])
+ return
+ }
+ const data=await f.arrayBuffer(),images=scannerSheets(data)
+ if(!images){
+ stage='abertura do PDF'
  if(!self.pdfjsLib)await load('pdf.min.js')
  pdfjsLib.GlobalWorkerOptions.workerSrc=cdn+'pdf.worker.min.js'
- const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise
- if(pdf.numPages>40)throw Error()
- for(let i=1;i<=pdf.numPages;i++){
- notify('Página '+i+' de '+pdf.numPages);const page=await pdf.getPage(i),content=await page.getTextContent()
- let text=content.items.map(x=>x.str).join(' ')
- if(text.trim().length<45){
- const canvas=document.createElement('canvas'),size=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(size.width,size.height)})
- canvas.width=viewport.width;canvas.height=viewport.height
- await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
- text=await photo(canvas,true)
+ pdf=await pdfjsLib.getDocument({data,isEvalSupported:false}).promise
  }
- pages.push(text);page.cleanup()
+ count=images?.length||pdf.numPages
+ if(count>40){port.postMessage({error:'O limite é de 40 páginas por PDF'});return}
+ const pages=[]
+ for(index=0;index<count;index++){
+ stage='leitura do PDF'
+ partial=''
+ notify('Conferindo orientação')
+ let text='',failed=false
+ try{
+ text=images?await photo(images[index],true):await pdfPage(pdf,index+1)
+ }catch{
+ failed=true
+ text=partial
  }
- await pdf.destroy()
- }else pages.push(await photo(f))
+ pages.push(text)
+ port.postMessage({index,count,completed:text,failed})
+ }
  port.postMessage(pages)
- }catch{fail()}
+ }catch{fail()}finally{if(pdf)await pdf.destroy()}
 }
 </script>

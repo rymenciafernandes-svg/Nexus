@@ -51,43 +51,42 @@ export default function Quality({companyId}){
  if(controller.signal.aborted)break
  const status=label=>M((files.indexOf(f)+1)+'/'+files.length+' · '+f.name+' · '+label)
  status('Preparando arquivo')
- let previews
- const fallback=()=>{
- const row=fresh(-1,{},f.name)
- row.vibra=true
- if(f.type.startsWith('image/')){
+ const previews=[]
+ const imageFile=f.type.startsWith('image/')
+ function attach(row,i){
+ if(!imageFile&&!previews[i])return
  row.photoId=crypto.randomUUID()
- photos.current.set(row.photoId,URL.createObjectURL(f))
- if(previews)clips.current.set(row.photoId,previews)
+ if(imageFile)photos.current.set(row.photoId,URL.createObjectURL(f))
+ if(previews[i])clips.current.set(row.photoId,previews[i])
  }
+ const fallback=i=>{
+ const row=fresh(-1,{},i===undefined?f.name:f.name+' · pág. '+(i+1))
+ row.vibra=true
+ attach(row,i??0)
  next.push(row)
  }
  try{
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).join('.')
  if(seen.current.has(hash)){notes.push(f.name+' já foi lido.');continue}
- const pages=await readQuality(f,controller.signal,status,data=>{previews=data})
+ const pages=await readQuality(f,controller.signal,status,(data,i)=>{previews[i]=data})
  if(pages.warning)notes.push(pages.warning)
  let count=0
  pages.forEach((text,i)=>{
  let items
- try{items=extract(text)}catch{notes.push(f.name+' pág. '+(i+1)+' com dados ambíguos. Lance os itens dessa página manualmente.');return}
- if(!items.length)notes.push(f.name+' pág. '+(i+1)+' sem combustível identificado.')
+ try{items=extract(text)}catch{notes.push(f.name+' pág. '+(i+1)+' com dados ambíguos. Lance os itens dessa página manualmente.');fallback(i);return}
+ if(!items.length){notes.push(f.name+' pág. '+(i+1)+' sem combustível identificado.');fallback(i);return}
  for(const result of items){
- const item=withHandwriting(result,previews?.ink)
+ const item=withHandwriting(result,previews[i]?.ink)
  const row=fresh(item.p,item.v,f.name+' · pág. '+(i+1))
  row.suggested=item.suggested
  if(item.vibra){
  row.vibra=true
- if(f.type.startsWith('image/')){
- row.photoId=crypto.randomUUID()
- photos.current.set(row.photoId,URL.createObjectURL(f))
- if(previews)clips.current.set(row.photoId,previews)
- }
+ attach(row,i)
  }
  next.push(row);count++}
  })
  if(count)seen.current.add(hash)
- else fallback()
+ else if(!pages.length)fallback()
  }catch(error){fallback();notes.push(f.name+' · '+error.message+'. Preencha o item manualmente.')}
  R([...next])
  }
@@ -144,7 +143,7 @@ export default function Quality({companyId}){
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
 
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
- <p className="small">Leitor 11 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <p className="small">Leitor 12 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
  {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>
