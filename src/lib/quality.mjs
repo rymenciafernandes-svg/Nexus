@@ -48,7 +48,7 @@ function vibra(text){
  const products=text.match(/(?:OLEO\s+)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
  const product=products[0]||''
  const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
- const mass=text.match(/MASSA\s+ESPECIFICA\s*A?\s*20\s*[°º]?\s*C\s*(?:KG\s*\/\s*M[3³])?\s*((?:[\d.,–—-]+[ \t]+)*[\d.,–—-]+)/)?.[1]||''
+ const mass=text.match(/MASSA\s+ESPECIFICA\s*A?\s*20\s*[°º]?\s*[C€]\s*(?:KG\s*\/\s*M[3³])?\s*((?:[\d.,–—-]+[ \t]+)*[\d.,–—-]+)/)?.[1]||''
  const numbers=mass.match(/\b\d{3}[,.]\d+\b/g)||[]
  const result=numbers.length>=2&&/\d$/.test(mass)?numbers.at(-1).replace('.',','):''
  const aspect=/HOMOGENEO,?\s+LIMPIDO E ISENTO DE IMPUREZAS|ASPECTO\s*[:=-]?\s*LII\b/.test(text)?'LII':''

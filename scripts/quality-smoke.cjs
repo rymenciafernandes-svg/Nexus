@@ -30,7 +30,8 @@ server.listen(0,'127.0.0.1',async()=>{
  })
  const {extract}=await import('../src/lib/quality.mjs')
  console.log('OCR smoke',text.slice(0,400),JSON.stringify(extract(text)))
- if(extract(text)[0]?.p!==1)throw Error('Produto ausente')
+ const item=extract(text)[0]
+ if(item?.p!==1||item.v[14]!=='731,3'||item.v[1]!=='14/12/2026')throw Error('Campos ausentes no teste de foto')
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })
