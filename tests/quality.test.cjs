@@ -111,3 +111,46 @@ test('Vibra aceita o separador de OCR em límpido e isento, sem assumir análise
  assert.equal(aspect('Homogêneo, límpido com impurezas'),'')
  assert.equal(aspect(''),'')
 })
+test('Leitor de manuscritos diferencia notas e volumes em faixas simuladas',()=>{
+ const {recognize}=require('../public/quality-ink.js')
+ const width=1628,height=112
+ const data=new Uint8ClampedArray(width*height*4).fill(255)
+ function stroke(x,points){
+ for(let i=1;i<points.length;i++){
+ const [a,b]=points[i-1],[c,d]=points[i]
+ for(let t=0;t<=100;t++){
+ const X=Math.round(x+a+(c-a)*t/100),Y=Math.round(35+b+(d-b)*t/100)
+ for(let j=-4;j<=4;j++)for(let k=-4;k<=4;k++)data[((Y+j)*width+X+k)*4]=20
+ }
+ }
+ }
+ function field(text,start){
+ for(const [i,d] of [...text].entries()){
+ const x=start+i*54
+ if(d==='1')stroke(x,[[0,0],[6,38]])
+ if(d==='7')stroke(x,[[0,0],[13,2],[26,13],[30,30],[30,38]])
+ if(d==='0')stroke(x,[[15,0],[4,5],[0,18],[6,34],[18,38],[30,34],[35,15],[28,2],[15,0]])
+ }
+ }
+ const band={width,height,getContext:()=>({getImageData:()=>({data})})}
+ assert.deepEqual(recognize(band),{nf:'',q:''})
+ for(const [nf,q] of [['1771011','1000'],['1700177','7000']]){
+ data.fill(255)
+ stroke(900,[[32,-6],[4,4],[0,23],[22,40],[52,40],[68,21],[60,0],[32,-6]])
+ field(nf,265)
+ field(q,1030)
+ assert.deepEqual(recognize(band),{nf,q})
+ }
+})
+test('N e Q independentes, sem substituir números conflitantes nem misturar fotos',async()=>{
+ const {withHandwriting}=await import('../src/lib/quality.mjs')
+ const row={vibra:true,v:{0:'',6:''}}
+ const a=withHandwriting(row,{nf:'987654',q:'6000'})
+ assert.equal(a.v[0],'6.000')
+ assert.equal(a.v[6],'987654')
+ assert.deepEqual(a.suggested,[6,0])
+ assert.equal(withHandwriting(row,{q:'8500'}).v[6],'')
+ assert.equal(withHandwriting(row,{nf:'67301'}).v[0],'')
+ assert.equal(withHandwriting(a,{nf:'987651'}).v[6],'')
+ assert.equal(withHandwriting(row,{q:'0'}).v[0],'')
+})

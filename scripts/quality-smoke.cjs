@@ -61,6 +61,47 @@ server.listen(0,'127.0.0.1',async()=>{
  const values=await readFields()
  console.log('Form OCR',JSON.stringify(values))
  if(values[14]!=='731,3'||values[1]!=='14/12/2026'||values[12]!=='AMARELADA')throw Error('Dados não chegaram ao formulário')
+ // Different synthetic invoice, with a ruled page and handwritten strokes.
+ await page.evaluate(async()=>{
+ const canvas=document.createElement('canvas')
+ canvas.width=2160;canvas.height=3840
+ const t=canvas.getContext('2d')
+ t.scale(3,3);t.fillStyle='white';t.fillRect(0,0,720,1280)
+ t.fillStyle='black';t.font='bold 16px sans-serif'
+ t.fillText('VIBRA BOLETIM DE CONFORMIDADE',103,212)
+ t.font='12px sans-serif'
+ t.fillText('GASOLINA COMUM C',250,284)
+ for(const y of [289,343,369,841])t.fillRect(66,y,585,1)
+ t.save();t.translate(168,240);t.scale(.25,.25);t.lineWidth=9;t.lineCap='round';t.lineJoin='round'
+ function stroke(x,points){
+ t.beginPath()
+ for(const [u,v] of points)t.lineTo(x+u,35+v)
+ t.stroke()
+ }
+ function field(text,start){
+ for(const [i,d] of [...text].entries()){
+ const x=start+i*54
+ if(d==='1')stroke(x,[[0,0],[6,38]])
+ if(d==='7')stroke(x,[[0,0],[13,2],[26,13],[30,30],[30,38]])
+ if(d==='0')stroke(x,[[15,0],[4,5],[0,18],[6,34],[18,38],[30,34],[35,15],[28,2],[15,0]])
+ }
+ }
+ stroke(900,[[32,-6],[4,4],[0,23],[22,40],[52,40],[68,21],[60,0],[32,-6]])
+ field('1771011',265);field('1000',1030);t.restore()
+ const transfer=new DataTransfer()
+ transfer.items.add(new File([await new Promise(r=>canvas.toBlob(r))],'hand.png',{type:'image/png'}))
+ const input=document.querySelector('input[type=file]')
+ input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+ })
+ await page.waitForFunction(()=>document.querySelectorAll('[data-field="6"]').length===2&& !document.querySelector('input[type=file]').disabled,null,{timeout:80000})
+ const hand=await readFields()
+ console.log('Manuscrito simulado',hand[6],hand[0])
+ if(hand[6]!=='1771011'||hand[0]!=='1.000'||await page.getByText('Conferir manuscrito').count()!==2)throw Error('Falha nas sugestões de manuscritos')
+ await page.locator('[data-field="6"]').last().fill('1111111')
+ await page.getByText('Reler foto e preencher campos vazios').last().click()
+ await page.waitForSelector('input[type=file]:enabled',{timeout:80000})
+ if((await readFields())[6]!=='1111111')throw Error('Correção manual substituída')
+ console.log('Correção manual preservada')
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })

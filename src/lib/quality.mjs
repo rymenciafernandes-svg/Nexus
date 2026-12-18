@@ -82,3 +82,19 @@ export function extract(raw){
  return {p:m[1]?m[1]==='500'?0:3:m[2]?m[2]==='COMUM'?1:2:4,v}
  })
 }
+
+// Suggestions are scoped to the current image. Blank or conflicting
+// readings must never replace an entry the operator already reviewed.
+export function withHandwriting(item,ink){
+ if(!item.vibra||!ink)return item
+ const v={...item.v},suggested=[]
+ const q=String(ink.q||''),nf=String(ink.nf||'')
+ for(const [key,value] of [[6,/^[1-9]\d{3,8}$/.test(nf)?nf:''],[0,/^[1-9]\d{2,4}$/.test(q)?q:'']]){
+ if(!value)continue
+ const printed=String(v[key]||'').replace(/\./g,'')
+ if(printed&&printed!==value){v[key]='';continue}
+ v[key]=key===0?Number(value).toLocaleString('pt-BR'):value
+ suggested.push(key)
+ }
+ return {...item,v,suggested}
+}

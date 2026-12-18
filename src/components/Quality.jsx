@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {modelColors,fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
+import {withHandwriting,modelColors,fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
 
 import {readQuality} from '../lib/qualityRead.mjs'
 function fit(frame){
@@ -17,6 +17,7 @@ export default function Quality({companyId}){
  const clips=useRef(new Map())
  const photos=useRef(new Map())
  useEffect(()=>()=>{for(const url of photos.current.values())URL.revokeObjectURL(url)},[])
+ const needsReview=!ready&&rows.some(r=>r.suggested?.length)
  const pending=rows.some(r=>r.vibra&&(r.p<0||[0,1,6,14].some(k=>!r.v[k].trim())))
  const frame=useRef(),reader=useRef(),seen=useRef(new Set())
  const payload={rows,config,limit},html=printForm(payload)
@@ -69,7 +70,10 @@ export default function Quality({companyId}){
  let items
  try{items=extract(text)}catch{notes.push(f.name+' pág. '+(i+1)+' com dados ambíguos. Lance os itens dessa página manualmente.');return}
  if(!items.length)notes.push(f.name+' pág. '+(i+1)+' sem combustível identificado.')
- for(const item of items){const row=fresh(item.p,item.v,f.name+' · pág. '+(i+1))
+ for(const result of items){
+ const item=withHandwriting(result,previews?.ink)
+ const row=fresh(item.p,item.v,f.name+' · pág. '+(i+1))
+ row.suggested=item.suggested
  if(item.vibra){
  row.vibra=true
  if(f.type.startsWith('image/')){
@@ -96,17 +100,19 @@ export default function Quality({companyId}){
  try{
  const blob=await (await fetch(url)).blob()
  const file=new File([blob],'boletim.jpg',{type:blob.type})
- const pages=await readQuality(file,controller.signal,M,data=>clips.current.set(original.photoId,data))
+ let ink
+ const pages=await readQuality(file,controller.signal,M,data=>{ink=data.ink;clips.current.set(original.photoId,data)})
  const found=extract(pages[0])
  if(found.length!==1||found[0].p<0||(original.p>=0&&found[0].p!==original.p)){
  M('Produto não confirmado. Os dados foram mantidos.');return
  }
- const item=found[0],added=[]
+ const item=withHandwriting(found[0],ink),added=[],suggested=[...(original.suggested||[])]
  const v=original.v.map((value,k)=>{
  if(value.trim()||!item.v[k])return value
+ if(item.suggested?.includes(k))suggested.push(k)
  added.push(fields[k]);return item.v[k]
  })
- R(rows.map((row,i)=>i===index?{...row,p:item.p,v}:row))
+ R(rows.map((row,i)=>i===index?{...row,p:item.p,v,suggested}:row))
  M(added.length?'Preenchido na releitura · '+added.join(', '):'Nenhum novo campo identificado. Os dados foram mantidos.')
  }catch(error){M(error.message+' · Os dados foram mantidos.')}
  finally{reader.current=null;B(false)}
@@ -114,7 +120,7 @@ export default function Quality({companyId}){
  async function save(){
  B(true)
  try{
- const {error}=await supabase.from('nexus_quality_forms').insert({company_id:companyId,payload:{...payload,rows:rows.map(({photoId,...row})=>row)}})
+ const {error}=await supabase.from('nexus_quality_forms').insert({company_id:companyId,payload:{...payload,rows:rows.map(({photoId,suggested,...row})=>row)}})
  if(error)throw error
  M('Cópia salva no histórico.');await refresh()
  }catch{M('Falha ao salvar. Seus dados continuam na tela.')}finally{B(false)}
@@ -132,7 +138,7 @@ export default function Quality({companyId}){
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
 
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
- <p className="small">Leitor 8 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <p className="small">Leitor 9 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
  {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>
@@ -140,7 +146,7 @@ export default function Quality({companyId}){
  <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>update([...rows,fresh(0)])}>+ Novo recebimento</button><button disabled={busy} onClick={()=>open()}>Limpar itens</button>
  <select disabled={busy} aria-label="Agrupamento" value={limit} onChange={e=>{L(+e.target.value);D(false)}}><option value={2}>Duas notas por produto com traço</option><option value={1}>Uma nota por produto em cada folha</option></select></div>
  <p role="status">{msg}</p></article>
- {rows.map(({p,v,source,vibra,photoId},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]||'Escolha o produto'} · NF {v[6]||'pendente'} {source}</summary>
+ {rows.map(({p,v,source,vibra,photoId,suggested},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]||'Escolha o produto'} · NF {v[6]||'pendente'} {source}</summary>
  {vibra&&<div className="my-3"><p>Vibra · Confira N (nota fiscal) e Q (litros) com a anotação à mão. A data de coleta usa a emissão. Confira a massa na coluna Resultado.</p>
  {photos.current.has(photoId)&&<button disabled={busy} type="button" onClick={()=>retry(i)}>Reler foto e preencher campos vazios</button>}
  {clips.current.has(photoId)&&<div className="grid gap-3 md:grid-cols-2 my-3">
@@ -150,7 +156,7 @@ export default function Quality({companyId}){
  {photos.current.has(photoId)&&<details open={!clips.current.has(photoId)}><summary>Conferir foto original</summary><div style={{maxHeight:320,overflow:'auto'}}><img src={photos.current.get(photoId)} alt="Boletim enviado" style={{width:'100%'}}/></div></details>}</div>}
  <fieldset disabled={busy} className="grid md:grid-cols-3 gap-3 mt-3 min-w-0">
  <label>Produto<select value={p} onChange={e=>update(rows.map((r,j)=>j===i?{...r,p:+e.target.value,v:r.v.map((x,k)=>[11,12,14,15,16].includes(k)?'':x)}:r))}><option value={-1} disabled>Selecione o produto</option>{fuels.map((f,j)=><option key={f} value={j}>{f}</option>)}</select></label>
- {[0,1,6,14,11,12,13,15,16,...fixed].map(k=>applies(p,k)?<label key={k}>{vibra&&k===6?'N · Nota fiscal':vibra&&k===0?'Q · Volume (litros)':vibra&&k===1?'Data de emissão (coleta)':fields[k]}<input data-field={k} value={v[k]} placeholder={k===1?'DD/MM/AAAA':k===14?'Conferir no boletim':''} onChange={e=>update(rows.map((r,j)=>j===i?{...r,v:v.map((x,t)=>t===k?e.target.value:x)}:r))}/></label>:null)}
+ {[0,1,6,14,11,12,13,15,16,...fixed].map(k=>applies(p,k)?<label key={k}>{vibra&&k===6?'N · Nota fiscal':vibra&&k===0?'Q · Volume (litros)':vibra&&k===1?'Data de emissão (coleta)':fields[k]}{!ready&&suggested?.includes(k)&&<strong className="ml-2 text-amber-400">Conferir manuscrito</strong>}<input style={!ready&&suggested?.includes(k)?{borderColor:'#fbbf24'}:undefined} data-field={k} value={v[k]} placeholder={k===1?'DD/MM/AAAA':k===14?'Conferir no boletim':''} onChange={e=>update(rows.map((r,j)=>j===i?{...r,v:v.map((x,t)=>t===k?e.target.value:x)}:r))}/></label>:null)}
  {(!v[11]||!v[12])&&<button type="button" onClick={()=>update(rows.map((r,j)=>j===i?{...r,v:r.v.map((x,k)=>x||(k===11?'LII':k===12?modelColors[p]:x))}:r))}>Confirmar dados ausentes do modelo · {[!v[11]&&'LII',!v[12]&&modelColors[p]].filter(Boolean).join(' / ')}</button>}
  <button onClick={()=>{seen.current.clear();update(rows.filter((_,j)=>j!==i))}}>Remover item {i+1}</button></fieldset></details></article>)}
  <article className="space-y-3"><h2>Prévia · {sheets(rows,limit).length||1} folha(s) A4</h2>
@@ -159,8 +165,9 @@ export default function Quality({companyId}){
  <div className="overflow-auto"><iframe ref={frame} title="Prévia A4" srcDoc={html} onLoad={()=>fit(frame.current)} style={{width:1130,maxWidth:"none",height:610,border:0}}/></div>
  {pending&&<p>Antes de imprimir, complete produto, N, Q, emissão e massa específica dos boletins Vibra.</p>}
  {rows.some(r=>!r.v[11].trim()||!r.v[12].trim())&&<p>Para imprimir, informe o aspecto e a cor de cada item. Só confirme o modelo se corresponder ao observado.</p>}
+ {needsReview&&<p className="text-amber-400">Confira os números destacados com a foto antes de salvar ou imprimir.</p>}
  <label><input type="checkbox" checked={ready} onChange={e=>D(e.target.checked)}/> Conferi os dados, os resultados e as pendências com os documentos originais.</label>
- <div className="flex flex-wrap gap-2"><button disabled={busy||!rows.length} onClick={save}>Salvar cópia no histórico</button>
+ <div className="flex flex-wrap gap-2"><button disabled={busy||!rows.length||needsReview} onClick={save}>Salvar cópia no histórico</button>
  <button className="primary" disabled={busy||pending||(!ready&&!!rows.length)||rows.some(r=>!r.v[11].trim()||!r.v[12].trim())} onClick={()=>{fit(frame.current);frame.current.contentWindow.print()}}>Imprimir / Salvar PDF</button></div>
  <p role="status">{msg}</p>
  </article>

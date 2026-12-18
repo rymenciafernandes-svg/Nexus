@@ -53,7 +53,7 @@ function qualityRegions(img){
  const c=document.createElement('canvas')
  c.width=w*z;c.height=height*z
  const t=c.getContext('2d'),k=720*z/img.width
- t.imageSmoothingQuality='high'
+ t.imageSmoothingQuality=height===28?'low':'high'
  t.setTransform(k,-tilt*k,0,k,-x*z,(360*tilt-y)*z)
  t.drawImage(img,0,0)
  const pixels=t.getImageData(0,0,c.width,c.height),d=pixels.data,hist=new Uint32Array(256)
