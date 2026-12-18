@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8">
+<script>
+const cdn='https://cdn.jsdelivr.net/npm/'
+const load=src=>new Promise((resolve,reject)=>{
+ const s=document.createElement('script')
+ s.onload=resolve;s.onerror=reject;s.src=cdn+src;document.head.append(s)
+})
+let worker
+async function ocr(image){
+ if(!worker){
+ await load('tesseract.js@5.1.1/dist/tesseract.min.js')
+ worker=await Tesseract.createWorker('por',1,{cacheMethod:'none',workerPath:cdn+'tesseract.js@5.1.1/dist/worker.min.js',corePath:cdn+'tesseract.js-core@5.1.1',langPath:cdn+'@tesseract.js-data/por@1.0.0/4.0.0_best_int'})
+ }
+ return (await worker.recognize(image)).data.text
+}
+onmessage=async e=>{
+ if(e.source!==parent||!e.ports.length)return
+ const port=e.ports[0],f=e.data
+ try{
+ const pages=[]
+ if(/\.pdf$/i.test(f.name)){
+ if(!self.pdfjsLib)await load('pdfjs-dist@3.11.174/build/pdf.min.js')
+ pdfjsLib.GlobalWorkerOptions.workerSrc=cdn+'pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise
+ if(pdf.numPages>40)throw Error()
+ for(let i=1;i<=pdf.numPages;i++){
+ const page=await pdf.getPage(i),content=await page.getTextContent()
+ let text=content.items.map(x=>x.str).join(' ')
+ if(text.trim().length<45){
+ const canvas=document.createElement('canvas'),size=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(size.width,size.height)})
+ canvas.width=viewport.width;canvas.height=viewport.height
+ await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+ text=await ocr(canvas)
+ }
+ pages.push(text);page.cleanup()
+ }
+ await pdf.destroy()
+ }else pages.push(await ocr(f))
+ port.postMessage(pages)
+ }catch{port.postMessage(null)}
+}
+</script>

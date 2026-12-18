@@ -1,0 +1,109 @@
+import {useEffect,useRef,useState} from 'react'
+import {supabase} from '../lib/supabase'
+import {fields,fuels,station,defaults,applies,fixed,printForm,extract,sheets} from '../lib/quality.mjs'
+
+function read(frame,file){
+ return new Promise((resolve,reject)=>{
+ const channel=new MessageChannel()
+ const timer=setTimeout(()=>{channel.port1.close();reject()},180000)
+ channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();e.data?resolve(e.data):reject()}
+ frame.contentWindow.postMessage(file,'*',[channel.port2])
+ })
+}
+function fit(frame){
+ const doc=frame.contentDocument
+ for(const page of doc.querySelectorAll('section')){
+ page.style.zoom=1
+ const height=page.lastElementChild.getBoundingClientRect().bottom-page.getBoundingClientRect().top
+ page.style.zoom=Math.min(1,(page.offsetHeight-36)/height)
+ }
+}
+export default function Quality({companyId}){
+ const [config,C]=useState(defaults)
+ const [rows,R]=useState([]),[limit,L]=useState(2),[msg,M]=useState(''),[history,H]=useState([]),[busy,B]=useState(true),[ready,D]=useState(false)
+ const frame=useRef(),reader=useRef(),seen=useRef(new Set())
+ const payload={rows,config,limit},html=printForm(payload)
+ async function refresh(){
+ const {data,error}=await supabase.from('nexus_quality_forms').select('id,created_at,payload').eq('company_id',companyId).order('created_at',{ascending:false}).limit(100)
+ if(error)M('Não foi possível carregar o histórico.');else H(data)
+ }
+ useEffect(()=>{
+ let live=true
+ refresh()
+ supabase.from('nexus_quality_defaults').select('config').eq('company_id',companyId).maybeSingle().then(({data,error})=>{
+ if(!live)return
+ if(data?.config)C(data.config)
+ if(error)M('Confira os dados do posto. Não foi possível carregar os padrões.')
+ B(false)
+ })
+ return ()=>{live=false}
+ },[companyId])
+ function fresh(p,v={},source=''){return {p,source,v:fields.map((_,i)=>v[i]??(fixed.includes(i)?config[i+3]:''))}}
+ function update(next){D(false);R(next);M('')}
+ async function upload(files){
+ B(true);D(false)
+ const notes=[],next=[...rows]
+ try{
+ for(const f of files){
+ M('Lendo '+f.name+'…')
+ try{
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).join('.')
+ if(seen.current.has(hash)){notes.push(f.name+' já foi lido.');continue}
+ const pages=await read(reader.current,f)
+ let count=0
+ pages.forEach((text,i)=>{
+ let items
+ try{items=extract(text)}catch{notes.push(f.name+' pág. '+(i+1)+' com várias NFs. Lance os itens dessa página manualmente.');return}
+ if(!items.length)notes.push(f.name+' pág. '+(i+1)+' sem combustível identificado.')
+ for(const item of items){next.push(fresh(item.p,item.v,f.name+' · pág. '+(i+1)));count++}
+ })
+ if(count)seen.current.add(hash)
+ }catch{notes.push('Falha ao ler '+f.name+'. Tente novamente ou digite os dados.')}
+ }
+ R(next);M([next.length-rows.length+' itens sugeridos. Confira cada valor com o original.',...notes].join(' '))
+ }finally{B(false)}
+ }
+ async function save(){
+ B(true)
+ try{
+ const {error}=await supabase.from('nexus_quality_forms').insert({company_id:companyId,payload})
+ if(error)throw error
+ M('Cópia salva no histórico.');await refresh()
+ }catch{M('Falha ao salvar. Seus dados continuam na tela.')}finally{B(false)}
+ }
+ function open(data){
+ if(rows.length&&!confirm('Substituir os dados da tela? Salve antes se precisar manter as alterações.'))return
+ seen.current.clear();update(data?.rows||[]);if(data){C(data.config);L(data.limit)}
+ }
+ const warnings=rows.flatMap(({v,p},i)=>{
+ const missing=[0,1,6,14].filter(k=>!v[k].trim()).map(k=>fields[k])
+ if(v[6]&&rows.slice(0,i).some(r=>r.p===p&&r.v[6]===v[6]))missing.push('possível NF duplicada')
+ return missing.length?['Item '+(i+1)+' • '+missing.join(', ')]:[]
+ })
+ return <div className="quality space-y-4">
+ <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
+ <iframe title="Leitor isolado" hidden sandbox="allow-scripts" src="/quality-reader.html" ref={reader}/>
+ <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
+ <p className="small">Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
+ <details><summary>Dados do posto e padrões para novos itens</summary>
+ <div className="grid gap-3 md:grid-cols-2 mt-3">{config.map((v,k)=>k<3||fixed.includes(k-3)?<label key={k}>{station[k]||fields[k-3]}<input disabled={busy} value={v} onChange={e=>{C(config.map((a,j)=>j===k?e.target.value:a));D(false)}}/></label>:null)}</div></details>
+ <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>update([...rows,fresh(0)])}>+ Novo recebimento</button><button disabled={busy} onClick={()=>open()}>Limpar itens</button>
+ <select disabled={busy} aria-label="Agrupamento" value={limit} onChange={e=>{L(+e.target.value);D(false)}}><option value={2}>Duas notas por produto com traço</option><option value={1}>Uma nota por produto em cada folha</option></select></div>
+ <p role="status">{msg}</p></article>
+ {rows.map(({p,v,source},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]} · NF {v[6]||'pendente'} {source}</summary>
+ <fieldset disabled={busy} className="grid md:grid-cols-3 gap-3 mt-3 min-w-0">
+ <label>Produto<select value={p} onChange={e=>update(rows.map((r,j)=>j===i?{...r,p:+e.target.value}:r))}>{fuels.map((f,j)=><option key={f} value={j}>{f}</option>)}</select></label>
+ {[0,1,6,14,11,12,13,15,16,...fixed].map(k=>applies(p,k)?<label key={k}>{fields[k]}<input value={v[k]} placeholder={k===1?'DD/MM/AAAA':k===14?'Conferir no boletim':''} onChange={e=>update(rows.map((r,j)=>j===i?{...r,v:v.map((x,t)=>t===k?e.target.value:x)}:r))}/></label>:null)}
+ <button onClick={()=>{seen.current.clear();update(rows.filter((_,j)=>j!==i))}}>Remover item {i+1}</button></fieldset></details></article>)}
+ <article className="space-y-3"><h2>Prévia · {sheets(rows,limit).length||1} folha(s) A4</h2>
+ <p className="small">Datas diferentes abrem folhas separadas. O traço separa os valores na ordem de entrada. Reticências indicam um dado ausente. Confira as análises do posto antes de assinar.</p>
+ {warnings.map(w=><p key={w} className="text-amber-400">{w}</p>)}
+ <div className="overflow-auto"><iframe ref={frame} title="Prévia A4" srcDoc={html} onLoad={()=>fit(frame.current)} style={{width:1130,maxWidth:"none",height:610,border:0}}/></div>
+ <label><input type="checkbox" checked={ready} onChange={e=>D(e.target.checked)}/> Conferi os dados, os resultados e as pendências com os documentos originais.</label>
+ <div className="flex flex-wrap gap-2"><button disabled={busy||!rows.length} onClick={save}>Salvar cópia no histórico</button>
+ <button className="primary" disabled={busy||(!ready&&!!rows.length)} onClick={()=>{fit(frame.current);frame.current.contentWindow.print()}}>Imprimir / Salvar PDF</button></div>
+ <p role="status">{msg}</p>
+ </article>
+ <article><details><summary>Histórico · últimas 100 cópias</summary>{history.map(r=><button className="block my-2" key={r.id} disabled={busy} onClick={()=>open(r.payload)}>{new Date(r.created_at).toLocaleString('pt-BR')} · NF {r.payload.rows.map(a=>a.v[6]).join(' / ')}</button>)}</details></article></div>
+}

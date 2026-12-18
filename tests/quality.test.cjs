@@ -1,0 +1,15 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+test('Duas NFs por produto, terceira em nova folha, sem trocar massas',async()=>{
+ const {cell,sheets,defaults,printForm,extract}=await import('../src/lib/quality.mjs')
+ const rows=['7.000','5.000','4.000','3.000'].map((n,i)=>({p:1,v:{0:n,1:i===3?'18/12/2026':'17/12/2026',6:String(123+i),14:i?'740,0':''}}))
+ const pages=sheets(rows)
+ assert.equal(pages.length,3)
+ assert.equal(sheets(rows,1).length,4)
+ const col=pages[0].cols[1]
+ assert.equal(cell(col,1,0,defaults),'7.000 – 5.000')
+ assert.equal(cell(col,1,6,defaults),'123 – 124')
+ assert.equal(cell(col,1,14,defaults),'… – 740,0')
+ assert.equal(printForm({rows,config:defaults}).match(/<section>/g).length,3)
+ assert.equal(extract('NF 123 Gasolina comum Volume: 7.000 Massa específica a 20°C: 740,2')[0].v[14],'740,2')
+ assert.deepEqual(extract('DIESEL BS500 GASOLINA COMUM GASOLINA PREMIUM DIESEL BS10 ETANOL').map(x=>x.p),[0,1,2,3,4])
+})
