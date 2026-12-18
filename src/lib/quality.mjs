@@ -20,6 +20,11 @@ export function cell(col,p,i,config){
  if(!vals.length)return fixed.includes(i)?config[i+3]:''
  if(vals.every(v=>!v))return ''
  if((fixed.includes(i)||i===1)&&vals.every(v=>v===vals[0]))return vals[0]
+ // Keep actual differences visible. Numeric results always stay paired with the NF.
+ if(i===11||i===12){
+ const unique=new Set(vals.map(v=>v.toUpperCase()))
+ if(unique.size===1)return vals[0].toUpperCase()
+ }
  return vals.map(v=>v||'…').join(' – ')
 }
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -35,6 +40,26 @@ export function printForm({rows,config,limit}){
  }).join('')+'</body></html>'
 }
 export const modelColors=['VERMELHO','AMARELADA','AMARELADA','AMARELO','INCOLOR']
+// Apply only at the form boundary. OCR must still report what was actually read.
+export function withVisualDefaults(row){
+ const {p,v}=row
+ if(!modelColors[p])return row
+ const values=[...v],fromModel=[...(row.fromModel||[])]
+ for(const k of [11,12]){
+ if(String(values[k]||'').trim())continue
+ values[k]=k===11?'LII':modelColors[p]
+ if(!fromModel.includes(k))fromModel.push(k)
+ }
+ return {...row,v:values,fromModel}
+}
+export function changeFuel(row,p){
+ const v=row.v.map((value,k)=>[11,12,14,15,16].includes(k)?'':value)
+ return withVisualDefaults({...row,p,v,fromModel:[]})
+}
+export function visualDifferences({p,v}){
+ if(!modelColors[p])return []
+ return [11,12].filter(k=>v[k]?.trim()&&v[k].trim().toUpperCase()!==(k===11?'LII':modelColors[p]))
+}
 function emission(text){
  const m=text.match(/DAT[AU]\s+(?:DE\s+)?[EC]MI[S5]{1,2}[AIOHD]{1,2}O?\s*[:;.-]?\s*(\d\d)[.\/\s-]+(\d\d)[.\/\s-]+(20\d\d)\b/)
  if(!m)return ''

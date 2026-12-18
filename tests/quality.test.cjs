@@ -185,3 +185,40 @@ test('Resultados isolados por coluna não usam valores fixos por produto',async(
  const [r]=extract('VIBRA\nDIESEL B S10\nResultado visual Homog. límpido, isento de material part.\nResultado visual 120\nResultado visual AMARELADO\nMassa específica resultado 835,7')
  assert.deepEqual([r.p,r.v[11],r.v[12],r.v[14]],[3,'LII','AMARELADO','835,7'])
 })
+test('Aspecto e cor por produto, inclusive ao trocar o combustível',async()=>{
+ const {changeFuel,withVisualDefaults,fields}=await import('../src/lib/quality.mjs')
+ const original={p:-1,v:fields.map(()=>'')}
+ assert.equal(withVisualDefaults(original).v[11],'')
+ original.v[0]='5.000';original.v[6]='123456'
+ let row=original
+ for(const [p,color] of ['VERMELHO','AMARELADA','AMARELADA','AMARELO','INCOLOR'].entries()){
+ row=changeFuel(row,p)
+ assert.deepEqual([row.v[11],row.v[12],row.v[0],row.v[6]],['LII',color,'5.000','123456'])
+ assert.deepEqual(row.fromModel,[11,12])
+ assert.deepEqual(row.v.slice(14),['','',''])
+ }
+})
+test('Duas NFs mantêm os resultados numéricos repetidos e só uma cor e aspecto no PDF',async()=>{
+ const {cell,withVisualDefaults,defaults,fields,printForm}=await import('../src/lib/quality.mjs')
+ const rows=['1234','1235'].map((nf,i)=>{
+ const v=fields.map(()=>'')
+ v[0]=i?'5.000':'7.000';v[1]='14/12/2026';v[6]=nf;v[14]='731,3';v[15]='32,0'
+ if(!i){v[11]='LII';v[12]='AMARELADA'}
+ return withVisualDefaults({p:1,v})
+ })
+ assert.deepEqual([0,6,11,12,14,15].map(k=>cell(rows,1,k,defaults)),['7.000 – 5.000','1234 – 1235','LII','AMARELADA','731,3 – 731,3','32,0 – 32,0'])
+ const html=printForm({rows,config:defaults,limit:2})
+ assert.match(html,/>LII<\/td>/)
+ assert.match(html,/>AMARELADA<\/td>/)
+ assert.doesNotMatch(html,/LII –|AMARELADA –/)
+ assert.match(html,/731,3 – 731,3/)
+})
+test('O modelo preserva e sinaliza resultados visuais diferentes',async()=>{
+ const {visualDifferences,cell,withVisualDefaults,defaults,fields}=await import('../src/lib/quality.mjs')
+ const a=withVisualDefaults({p:3,v:fields.map(()=>'')})
+ const b=withVisualDefaults({p:3,v:fields.map((_,k)=>k===11?'TI':k===12?'VERMELHO':'')})
+ assert.deepEqual(visualDifferences(a),[])
+ assert.deepEqual(visualDifferences(b),[11,12])
+ assert.equal(cell([a,b],3,11,defaults),'LII – TI')
+ assert.equal(cell([a,b],3,12,defaults),'AMARELO – VERMELHO')
+})

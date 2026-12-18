@@ -102,6 +102,16 @@ server.listen(0,'127.0.0.1',async()=>{
  await page.waitForSelector('input[type=file]:enabled',{timeout:80000})
  if((await readFields())[6]!=='1111111')throw Error('Correção manual substituída')
  console.log('Correção manual preservada')
+ await page.getByText('+ Novo recebimento',{exact:true}).click()
+ const last=page.locator('.quality fieldset').last()
+ for(const [product,color] of [[0,'VERMELHO'],[1,'AMARELADA'],[2,'AMARELADA'],[3,'AMARELO'],[4,'INCOLOR']]){
+ await last.locator('select').selectOption(String(product))
+ const v=await readFields()
+ if(v[11]!=='LII'||v[12]!==color)throw Error('Aspecto ou cor do modelo incorreto')
+ }
+ await last.locator('[data-field="12"]').fill('AMARELO')
+ if(!await last.getByText('Conferir · modelo INCOLOR').isVisible())throw Error('Divergência visual sem aviso')
+ console.log('Cinco padrões visuais e aviso de divergência verificados')
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })
