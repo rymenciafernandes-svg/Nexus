@@ -14,12 +14,12 @@ async function ocr(image){
  notify('Carregando leitor')
  await load('tesseract.min.js')
  worker=await Tesseract.createWorker('por',1,{
- cacheMethod:'none',workerBlobURL:false,workerPath:cdn+'worker.min.js',
- corePath:cdn+'tesseract-core-lstm.wasm.js',langPath:cdn.slice(0,-1),
+ cacheMethod:'write',workerBlobURL:false,workerPath:cdn+'worker.min.js',
+ corePath:cdn.slice(0,-1),langPath:cdn.slice(0,-1),
  errorHandler:()=>fail(),logger:m=>notify(m.status==='recognizing text'?'Reconhecendo texto · '+Math.round(100*m.progress)+'%':'Preparando reconhecimento')
  })
  }
- return (await worker.recognize(image)).data.text
+ return (await worker.recognize(image,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text
 }
 async function photo(file){
  const img=await createImageBitmap(file)
@@ -37,23 +37,31 @@ async function photo(file){
  return c
  }
  try{
- let text=await ocr(crop(0,0,1152,1536,Math.min(1450,img.width*2,Math.max(200,Math.round(2000*img.width/img.height)))))
- if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(text)){
- const head=await ocr(crop(155,0,870,185,1740))
- if(!/VIBRA/i.test(head))return text
- text=head+'\n'+text
- }
- if(!/VIBRA/i.test(text))return text
- const body=/MASSA ESPEC/i.test(text)?text:await ocr(crop(148,22,880,1220,1460))
- const line=async c=>(await worker.recognize(c)).data.text.trim()
+ // Prioritize small, high contrast regions before full-page recognition.
+ notify('Identificando o produto')
+ const header=await ocr(crop(130,0,920,260,1450))
+ let text=header
+ const partial=()=>{if(/VIBRA|GASOLINA|DIESEL|ETANOL/i.test(text))notify('Conferindo os resultados',text)}
+ partial()
+ if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
- const name=await line(crop(450,163,310,36,1240))
+ const line=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
+ if(!/GASOLINA|DIESEL|ETANOL/i.test(header)){
+ text+='\n'+await line(crop(450,163,310,36,1240));partial()
+ }
  const date=await line(crop(111,1090,230,30,1150))
- const hand=await line(crop(365,110,510,42,2040))
- const stamp=date.match(/\b\d{2}[./-]\d{2}[./-]20\d{2}\b/)?.[0]
- return ['VIBRA',hand,body.split(/Nome produto/i)[0].slice(0,200),name,body,text,stamp?'Data de emissão: '+stamp:''].join('\n')
+ if(/EMISS|DATA DE/i.test(date))text+='\n'+date
+ partial()
+ const hand=await line(crop(365,110,510,42,1280))
+ text=hand+'\n'+text
+ partial()
  }finally{await worker.setParameters({tessedit_pageseg_mode:'6'})}
+ }
+ notify('Lendo a tabela e a emissão')
+ const full=await ocr(crop(0,0,1152,1536,Math.min(1450,img.width*2,Math.max(200,Math.round(2000*img.width/img.height)))))
+ if(!/VIBRA/i.test(header))return full
+ return text+'\n'+full
  }finally{img.close()}
 }
 onmessage=async e=>{
@@ -61,7 +69,7 @@ onmessage=async e=>{
  const port=e.ports[0],f=e.data
  try{
  fail=()=>port.postMessage({error:'Não foi possível iniciar ou concluir o reconhecimento'})
- notify=progress=>port.postMessage({progress})
+ notify=(progress,partial)=>port.postMessage({progress,partial})
  notify('Abrindo documento')
  const pages=[]
  if(/\.pdf$/i.test(f.name)){

@@ -48,3 +48,19 @@ test('Leitor libera a tela ao cancelar, falhar ou concluir',async()=>{
  assert.equal(removed,3)
  }finally{delete global.document;delete global.location}
 })
+test('Leitura mantém os campos parciais quando falha a etapa seguinte',async()=>{
+ const {readQuality}=await import('../src/lib/qualityRead.mjs')
+ global.location={origin:'https://example.org'}
+ global.document={createElement:()=>({remove(){}}),body:{append(frame){
+ frame.contentWindow={postMessage(f,_,[port]){
+ port.postMessage({progress:'Lendo',partial:'VIBRA GASOLINA COMUM'})
+ port.postMessage({error:'Falhou'});port.close()
+ }}
+ queueMicrotask(()=>frame.onload())
+ }}}
+ try{
+ const pages=await readQuality({name:'foto.jpg'},new AbortController().signal,()=>{})
+ assert.equal(pages[0],'VIBRA GASOLINA COMUM')
+ assert.match(pages.warning,/parcial/)
+ }finally{delete global.document;delete global.location}
+})

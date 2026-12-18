@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http')
 const base=fs.mkdtempSync('/tmp/nexus-check-')
 require('node:child_process').execFileSync('npm',['install','--prefix',base,'--ignore-scripts','--no-save','--no-audit','--no-fund','@sparticuz/chromium@131.0.1','playwright-core@1.49.1'],{stdio:'inherit'})
+process.env.AWS_EXECUTION_ENV="AWS_Lambda_nodejs20.x"
 const chrome=require(base+'/node_modules/@sparticuz/chromium')
 const {chromium}=require(base+'/node_modules/playwright-core')
 const server=http.createServer((req,res)=>{

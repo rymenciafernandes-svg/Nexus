@@ -60,6 +60,7 @@ export default function Quality({companyId}){
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).join('.')
  if(seen.current.has(hash)){notes.push(f.name+' já foi lido.');continue}
  const pages=await readQuality(f,controller.signal,status)
+ if(pages.warning)notes.push(pages.warning)
  let count=0
  pages.forEach((text,i)=>{
  let items
@@ -114,7 +115,7 @@ export default function Quality({companyId}){
  <p role="status">{msg}</p></article>
  {rows.map(({p,v,source,vibra,photoId},i)=><article key={i}><details open><summary>{i+1} · {fuels[p]||'Escolha o produto'} · NF {v[6]||'pendente'} {source}</summary>
  {vibra&&<div className="my-3"><p>Vibra · Confira N (nota fiscal) e Q (litros) com a anotação à mão. A data de coleta usa a emissão. Confira a massa na coluna Resultado.</p>
- {photos.current.has(photoId)&&<details open><summary>Conferir foto original</summary><div style={{maxHeight:320,overflow:'auto'}}><img src={photos.current.get(photoId)} alt="Boletim enviado" style={{minWidth:760,width:'100%'}}/></div></details>}</div>}
+ {photos.current.has(photoId)&&<details open><summary>Conferir foto original</summary><div style={{maxHeight:320,overflow:'auto'}}><img src={photos.current.get(photoId)} alt="Boletim enviado" style={{width:'100%'}}/></div></details>}</div>}
  <fieldset disabled={busy} className="grid md:grid-cols-3 gap-3 mt-3 min-w-0">
  <label>Produto<select value={p} onChange={e=>update(rows.map((r,j)=>j===i?{...r,p:+e.target.value,v:r.v.map((x,k)=>[11,12,14,15,16].includes(k)?'':x)}:r))}><option value={-1} disabled>Selecione o produto</option>{fuels.map((f,j)=><option key={f} value={j}>{f}</option>)}</select></label>
  {[0,1,6,14,11,12,13,15,16,...fixed].map(k=>applies(p,k)?<label key={k}>{vibra&&k===6?'N · Nota fiscal':vibra&&k===0?'Q · Volume (litros)':vibra&&k===1?'Data de emissão (coleta)':fields[k]}<input value={v[k]} placeholder={k===1?'DD/MM/AAAA':k===14?'Conferir no boletim':''} onChange={e=>update(rows.map((r,j)=>j===i?{...r,v:v.map((x,t)=>t===k?e.target.value:x)}:r))}/></label>:null)}
