@@ -69,11 +69,11 @@ function qualityRegions(img){
  header:strip(48,g.top-119,615,164,2),
  name:strip(223,g.top-15,310,14),
  hand:strip(168,g.top-49,407,28),
- date:strip(24,g.footer+1,228,19,4,g.footTilt),
+ date:strip(19,g.footer+2,180,17,5,g.footTilt),
  pfe:strip(29,g.last+113*g.scale,460,23,3),
  mass:strip(297,y-10,173,20,6),
  table:strip(20,y-35,515,47,3),
- analysis:strip(55,g.last+5,548,48,3)
+ analysis:strip(55,g.last+5,548,48,4)
  }
 }
 function numberRegions(c){

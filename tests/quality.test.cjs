@@ -91,3 +91,9 @@ test('Detecta a posição da tabela pelo alinhamento das linhas inclinadas',()=>
  assert.equal(grid.last,369)
  assert.equal(grid.footer,841)
 })
+test('Leitura por faixas mantém campos impressos quando N e Q não são legíveis',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ const [r]=extract('Vibra\nGASOL INA COMUM C\nData de emissio; 14.12.2026\nDestilação: PFE 215 179\n715.0 - 7313\nHomogétneo, limpido ¢ isento de impurezas\nCor - - Amarclada')
+ assert.equal(r.p,1)
+ assert.deepEqual([0,1,6,11,12,14].map(k=>r.v[k]),['','14/12/2026','','LII','AMARELADA','731,3'])
+})
