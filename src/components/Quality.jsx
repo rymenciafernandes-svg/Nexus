@@ -138,7 +138,7 @@ export default function Quality({companyId}){
  <style>{'.quality article{border:1px solid #82978d55;border-radius:14px;padding:16px}.quality input:not([type=checkbox]),.quality select,.quality button{background:var(--nx-bg,#151c19);color:inherit;border:1px solid #84998f77;border-radius:9px;padding:10px;min-width:0;max-width:100%}.quality label input:not([type=checkbox]),.quality label select{display:block;width:100%}.quality label{font-size:13px}.quality button.primary{background:var(--nx-accent,#6be4af);color:#091510;font-weight:bold}.quality button:disabled{opacity:.5}.quality summary{cursor:pointer;font-weight:bold}.quality h2{font-weight:bold;font-size:18px}'}</style>
 
  <article className="space-y-3"><h2>Registro das Análises de Qualidade</h2>
- <p className="small">Leitor 9 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
+ <p className="small">Leitor 10 · Importe fotos ou PDFs de boletins. A leitura é experimental e requer internet. Confira os dados antes de imprimir. Apenas os campos salvos entram no histórico.</p>
  <input aria-label="Digitalizar documentos" type="file" multiple accept="image/*,application/pdf" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}}/>
  {busy&&reader.current&&<button onClick={()=>reader.current?.abort()}>Parar leitura e preencher à mão</button>}
  <details><summary>Dados do posto e padrões para novos itens</summary>
@@ -151,7 +151,7 @@ export default function Quality({companyId}){
  {photos.current.has(photoId)&&<button disabled={busy} type="button" onClick={()=>retry(i)}>Reler foto e preencher campos vazios</button>}
  {clips.current.has(photoId)&&<div className="grid gap-3 md:grid-cols-2 my-3">
  <div><b>N e Q · Confira a escrita à mão</b><img src={clips.current.get(photoId).hand} alt="Trecho manuscrito do boletim" style={{width:'100%'}}/></div>
- <div><b>Massa a 20 °C · Resultado à direita do limite</b><img src={clips.current.get(photoId).table} alt="Destilação PFE e massa específica" style={{width:'100%'}}/></div>
+ <div><b>Características · Coluna Resultado</b><img src={clips.current.get(photoId).table} alt="Características, limites e resultados do boletim" style={{width:'100%'}}/></div>
  </div>}
  {photos.current.has(photoId)&&<details open={!clips.current.has(photoId)}><summary>Conferir foto original</summary><div style={{maxHeight:320,overflow:'auto'}}><img src={photos.current.get(photoId)} alt="Boletim enviado" style={{width:'100%'}}/></div></details>}</div>}
  <fieldset disabled={busy} className="grid md:grid-cols-3 gap-3 mt-3 min-w-0">

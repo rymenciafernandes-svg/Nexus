@@ -23,7 +23,7 @@ function locateQualityGrid(gray,h){
  if(step<16||step>39||Math.abs(slope[mid]-slope[top])>.023)continue
  for(const last of peaks){
  if(Math.abs(last-mid-step)>step*.17||Math.abs(slope[last]-slope[mid])>.022)continue
- const footer=peaks.filter(y=>y>last+step*16&&y<last+step*20&&Math.abs(slope[y]-slope[mid])<.04).sort((a,b)=>score[b]-score[a])[0]
+ const footer=peaks.filter(y=>y>last+step*16&&y<last+step*20&&Math.abs(slope[y]-slope[mid])<.085).sort((a,b)=>score[b]-score[a])[0]
  if(!footer)continue
  const points=score[top]+score[mid]+score[last]+score[footer]
  if(points>best){
@@ -64,17 +64,14 @@ function qualityRegions(img){
  t.putImageData(pixels,0,0)
  return c
  }
- const y=g.last+147*g.scale
+
  return {
  strip,g,
  header:strip(48,g.top-119,615,164,2),
  name:strip(223,g.top-15,310,14),
  hand:strip(168,g.top-49,407,28),
  date:strip(19,g.footer+2,180,17,5,g.footTilt),
- pfe:strip(29,g.last+113*g.scale,460,23,3),
- mass:strip(297,y-10,173,20,6),
- table:strip(20,y-35,515,47,3),
- analysis:strip(55,g.last+5,548,48,4)
+ table:strip(47,g.mid-2,579,Math.round(265*g.scale),3)
  }
 }
 function numberRegions(c){
@@ -97,4 +94,30 @@ function numberRegions(c){
  ctx.drawImage(c,g.start,0,out.width-56,h,28,28,out.width-56,h)
  return out
  })
+}
+
+// On Vibra forms "Resultado" is the last heading before "Método".
+// Locate its left edge on the page and project the ink in that column
+// to get row centers, even if the label column curves away on a folded sheet.
+function resultColumn({strip,g}){
+ const z=3, left=355, head=strip(left,g.mid+3,145,Math.round(12*g.scale),z)
+ function bands(c,vertical,min,gap){
+ const {width:w,height:h}=c,d=c.getContext('2d').getImageData(0,0,w,h).data
+ const out=[]
+ for(let i=0;i<(vertical?w:h);i++){
+ let n=0
+ for(let j=0;j<(vertical?h:w);j++)if(d[4*(vertical?j*w+i:i*w+j)]<112)n++
+ if(n<min)continue
+ if(!out.length||i-out.at(-1)[1]>gap*z)out.push([i,i])
+ else out.at(-1)[1]=i
+ }
+ return out.map(([a,b])=>[Math.round(a/z),Math.round((b-a+1)/z)])
+ }
+ const headings=bands(head,true,3,6)
+ const title=headings.filter(([x,w])=>x>=17&&w>=27*g.scale&&w<=51*g.scale).at(-1)
+ if(!title)return
+ const x=left+title[0],y=g.last+4
+ const body=strip(x-6,y,56,Math.round(230*g.scale),z)
+ const rows=bands(body,false,7,3).filter(([,h])=>h>=3&&h<=16).map(([a,h])=>Math.round(y+a+h/2))
+ return {x,rows}
 }

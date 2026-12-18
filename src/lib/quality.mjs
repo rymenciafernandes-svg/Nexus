@@ -51,19 +51,31 @@ function vibra(text){
  .replace(/\bGASOLINA\s*(?:C\s*)?PREMIUMC?\b/g,'GASOLINA PREMIUM')
  .replace(/\bAMAR[CE][ILT]ADA\b/g,'AMARELADA')
  .replace(/HOMOGE?T?N[EC]O,?\s+LIMPID[OE]\s+[EC¢«]\s+ISENTO DE (?:IM|UN)PUREZAS/g,'HOMOGENEO LIMPIDO E ISENTO DE IMPUREZAS')
- const products=text.match(/(?:OLEO\s+)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
+ const collected=emission(text.replace(/(EMISSAO[: ]+)\|(?=\d[. /-])/g,(_,label)=>label+'1'))
+ // Notices after the table mention other fuels, colors and dates.
+ text=text.split(/\b(?:OBS\d*\b|DECISAO DE UTILIZACAO)/)[0]
+ .replace(/\bAMUNRELO\b/g,'AMARELO')
+ .replace(/DIESEL\s*B\s*[S8]\s*5[0O][0O]\b/g,'DIESEL BS500')
+ .replace(/DIESEL\s*B?\s*S\s*[1ILT][0O]\b/g,'DIESEL BS10')
+ const products=text.match(/(?:OLEO\s*)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
  const product=products[0]||''
  const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
- const mass=text.match(/MASSA\s+ESPECIFICA\s*A?\s*20\s*[°º]?\s*[C€]\s*(?:KG\s*\/\s*M[3³])?\s*((?:[\d.,–—-]+[ \t]+)*[\d.,–—-]+)/)?.[1]||''
- const numbers=mass.match(/\b\d{3}[,.]\d+\b/g)||[]
- // Recover a missing decimal separator only in a validated limit/result pair.
- const afterPfe=text.match(/\bP\s*F\s*E\b[^\n]{0,70}\n[^\n]{0,65}?\b715[.,]?0\s*[-–— ]+\s*(\d{3})[.,]?(\d)\b(?![.,]\d)/)
- const result=afterPfe?afterPfe[1]+','+afterPfe[2]:numbers.length>=2&&/\d$/.test(mass)?numbers.at(-1).replace('.',','):''
- const aspect=/HOMOGE?T?N[EC]O,?\s+LIMPIDO E ISENTO DE IMPUREZAS|ASPECTO\s*[:=-]?\s*LII\b/.test(text)?'LII':''
- const color=text.match(/\bCOR[\s.:&–—-]+(AMARELAD[AO]|INCOLOR|VERMELH[AO]|AMAREL[AO]|VERDE|AZUL)\b/)?.[1]||''
- const alcohol=text.match(/ALCOOL ETILICO ANIDRO[^\d]{0,20}\d{1,2}[.,]\d+\s+\d{1,2}[.,]\d+\s+(\d{1,2}[.,]\d+)/)?.[1]||''
- if(new Set(products.map(v=>v.replace(/^(OLEO\s+)|\s/g,''))).size>1)throw Error('Vários produtos')
- return [{p,vibra:true,v:{0:volume,1:emission(text),6:nf,11:aspect,12:color,14:result,15:alcohol}}]
+ if(new Set(products.map(v=>v.replace(/^(OLEO\s*)|\s/g,'').replace('DIESELBS','DIESELS'))).size>1)throw Error('Vários produtos')
+ // The photo reader isolates the result. For plain PDF text require BOTH
+ // limit cells (including dash placeholders) before the measured value.
+ const measured=text.match(/MASSA\s+ESPECIFICA\s+RESULTADO\s+(\d{3}[.,]\d+)\b/)?.[1]
+ const printed=text.match(/MASSA\s+ESPECIFICA\s*A?\s*20(?:\s*\/\s*4)?\s*[°º]?\s*[C€]?\s*(?:KG\s*\/\s*M[3³])?\s*(?:\d{3}[.,]\d+|[-–—])\s+(?:\d{3}[.,]\d+|[-–—])\s+(\d{3}[.,]\d+)\b/)?.[1]
+ const afterPfe=/GASOLINA/.test(product)&&text.match(/\bP\s*F\s*E\b[^\n]{0,70}\n[^\n]{0,65}?\b715[.,]?0\s*[-–—]+\s*(\d{3})[.,]?(\d)\b(?![.,]\d)/)
+ const result=(measured||printed||(afterPfe?afterPfe[1]+','+afterPfe[2]:'')).replace('.',',')
+ const aspectCode=text.match(/ASPECTO(?:\s+VISUAL)?\s*[:=-]?\s*(LII|LI|TII|TI|LIMS|LMS|TIMS|TCMS|TSMS)\b/)?.[1]
+ const clear=/(?:RESULTADO VISUAL[^\n]{0,25}|HOMOG\w*[.,]*\s+|ASPECTO\s+VISUAL[\s.–—-]+|[-–—]\s+[-–—]\s+)LIMPIDO[ ,]+(?:[E¢«]\s+)?ISENTO DE (?:[IU]MPURE|MATERIAL P)/.test(text)
+ const aspect=aspectCode||(clear?'LII':'')
+ const color=text.match(/\b(?:COR(?:\s+VISUAL)?|RESULTADO VISUAL)[\s.:&–—-]+(AMARELAD[AO]|INCOLOR|VERMELH[AO]|AMAREL[AO]|VERDE|AZUL|ALARANJAD[AO]|ROSAD[AO]|CASTANH[AO])\b/)?.[1]||''
+ const alcohol=text.match(/ALCOOL ETILICO ANIDRO\s+(?:RESULTADO\s+|[^\d]{0,20}\d{1,2}[.,]\d+\s+\d{1,2}[.,]\d+\s+)(\d{1,2}[.,]\d+)/)?.[1]||''
+ const ethanol=text.match(/TEOR ALCOOLICO\s+(?:RESULTADO\s+|(?:GRAU\s+)?INPM\s+\d{2}[.,]\d+\s+\d{2}[.,]\d+\s+)(\d{2}[.,]\d+)/)?.[1]
+ const v={0:volume,1:collected,6:nf,11:aspect,12:color,14:result,15:[1,2].includes(p)?alcohol.replace('.',','):''}
+ if(p===4&&ethanol)v[16]=ethanol.replace('.',',')
+ return [{p,vibra:true,v}]
 }
 export function extract(raw){
  const text=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()

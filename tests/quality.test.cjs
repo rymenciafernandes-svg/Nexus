@@ -154,3 +154,34 @@ test('N e Q independentes, sem substituir números conflitantes nem misturar fot
  assert.equal(withHandwriting(a,{nf:'987651'}).v[6],'')
  assert.equal(withHandwriting(row,{q:'0'}).v[0],'')
 })
+test('Vibra diesel com cor visual e dois limites lê apenas o resultado em 20/4°C',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ for(const [type,p,cor,max,value] of [['B S10',3,'AMARELO','857,5','843,0'],['BS500',0,'VERMELHO','870,2','842,9']]){
+ const [r]=extract(`Vibra Nome produto Óleo Diesel ${type}
+ Característica Unidade Espec. Limite Inf. Sup. Resultado Método
+ Aspecto visual - - Homog., límpido, isento de material part. NBR14954
+ Condutividade elétrica 25 - 101 ASTM
+ Cor visual - - ${cor} VISUAL
+ Massa Específica a 20/4°C kg/m3 820,2 ${max} ${value} NBR7148
+ Água por Karl Fischer ppm - 250,0 99,3 D6304
+ OBS: Diesel B S10 Cor Amarelada Data de emissão: 14.12.2026`)
+ assert.deepEqual([r.p,r.v[1],r.v[11],r.v[12],r.v[14]],[p,'14/12/2026','LII',cor,value])
+ }
+})
+test('Vibra etanol mantém massa e teor distintos e ignora cor nas observações',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ const [r]=extract('VIBRA ETANOL HIDRATADO COMBUSTÍVEL Aspecto Límpido e isento de impurezas - - Límpido e Isento de Impurezas VISUAL Cor - - Incolor Massa específica a 20 ºC kg/m³ 802,9 811,2 811,0 Teor Alcoólico Grau INPM 92,5 95,4 92,6 OBS: Cor Vermelho')
+ assert.deepEqual([r.p,r.v[11],r.v[12],r.v[14],r.v[16]],[4,'LII','INCOLOR','811,0','92,6'])
+})
+test('Vibra não usa limites, água, rótulo de aspecto ou rodapé como resultado ausente',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ for(const tail of ['820,2 857,5','820,2 857,5 -','- 857,5','820,2 -','']){
+ const [r]=extract('VIBRA DIESEL BS10 Aspecto Límpido e Isento de Impurezas - - Cor visual - - VISUAL Massa Específica a 20/4°C kg/m3 '+tail+' NBR7148 Água por Karl Fischer ppm - 250,0 130,8 OBS: Cor Amarelo')
+ assert.deepEqual([r.v[11],r.v[12],r.v[14]],['','',''])
+ }
+})
+test('Resultados isolados por coluna não usam valores fixos por produto',async()=>{
+ const {extract}=await import('../src/lib/quality.mjs')
+ const [r]=extract('VIBRA\nDIESEL B S10\nResultado visual Homog. límpido, isento de material part.\nResultado visual 120\nResultado visual AMARELADO\nMassa específica resultado 835,7')
+ assert.deepEqual([r.p,r.v[11],r.v[12],r.v[14]],[3,'LII','AMARELADO','835,7'])
+})

@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8">
 <script src="/quality-ink.js?v=1"></script>
-<script src="/quality-layout.js?v=4"></script>
+<script src="/quality-layout.js?v=5"></script>
 <script>
 const cdn=location.origin+'/quality-assets/'
 let notify=()=>{},fail=()=>{}
@@ -36,19 +36,65 @@ function resized(source,ratio,threshold=0){
  }
  return c
 }
-async function scanRegions(parts,header){
+// Read the measurement in the result column, never the specification
+// beside it. The same row must also carry its unit or characteristic.
+async function scanTable(parts,read){
+ const {strip,g}=parts,col=resultColumn(parts)
+ await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})
+ if(!col)return read(strip(65,g.last+3,573,Math.round(238*g.scale),3))
+ const {x,rows}=col
+ const visual=await read(strip(x-9,g.last+4,171,Math.round(66*g.scale),4))
+ // Prefer compact OCR for the visual results. Search the remaining
+ // rows too when another characteristic has moved the color down.
+ let text=visual.split(/\n/).map(line=>'Resultado visual '+line).join('\n')
+ await worker.setParameters({tessedit_pageseg_mode:'7'})
+ const results=new Map()
+ for(const y of rows){
+ if(y>g.last+66*g.scale&&!/am[a-z]{2,8}[ao]|incolor|vermelh[oa]|azul|verde/i.test(text)){
+ const label=await read(strip(56,y-10,205,24,3))
+ if(/\b(?:cor|aspecto)\b/i.test(label))text+='\nResultado visual '+await read(strip(x-9,y-9,170,18,4))
+ }
+ const cells=numberRegions(strip(x-9,y-10,60,20,6))
+ if(cells.length!==1)continue
+ const unit=await read(strip(x-160,y-9,85,18,5))
+ let field=/k[geo]\s*[/'i]?\s*m/i.test(unit)?'Massa específica':/grau|inpm/i.test(unit)?'Teor alcoólico':/\(v\)/i.test(unit)?'Álcool etílico anidro':''
+ if(!field&&!/ppm/i.test(unit)){
+ const label=await read(strip(58,y-9,215,21,4))
+ if(/espec[ií]fica|massa.*20/i.test(label))field='Massa específica'
+ if(/lcool et[ií]lico anidro/i.test(label))field='Álcool etílico anidro'
+ if(/teor alco[oó]lico/i.test(label))field='Teor alcoólico'
+ }
+ if(!field)continue
+ const mass=field==='Massa específica'
+ const votes=new Map()
+ await worker.setParameters({tessedit_char_whitelist:'0123456789.,-'})
+ for(const [ratio,t] of [[.7,0],[.8,0],[.65,145],[.85,145],[.5,0],[.5,145]]){
+ const value=await read(resized(cells[0],ratio,t))
+ if(!(mass?/^[6-9]\d\d[.,]?\d$/:/^\d\d[.,]\d$/).test(value))continue
+ const digits=value.replace(/[.,]/g,'')
+ votes.set(digits,(votes.get(digits)||0)+1)
+ if(votes.size===1&&votes.get(digits)>=3)break
+ }
+ await worker.setParameters({tessedit_char_whitelist:''})
+ const [best,next]=[...votes].sort((a,b)=>b[1]-a[1])
+ if(!best||best[1]<2||best[1]===next?.[1])continue
+ const value=best[0].slice(0,-1)+','+best[0].slice(-1)
+ results.set(field,results.has(field)&&results.get(field)!==value?'':value)
+ }
+ for(const [key,value] of results)if(value)text+='\n'+key+' resultado '+value
+ return text
+}
+async function scanRegions(parts,header,scanned){
  const {strip,g}=parts
  const read=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
  let text='VIBRA\n'+header
- const ink=typeof qualityInk==='undefined'?{}:qualityInk.recognize(parts.hand)
- notify('Conferindo N e Q',text,{ink,hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
+ const ink=scanned||typeof qualityInk==='undefined'?{}:qualityInk.recognize(parts.hand)
+ if(!scanned)notify('Conferindo N e Q',text,{ink,hand:parts.hand.toDataURL('image/jpeg',.92),table:parts.table.toDataURL('image/jpeg',.92)})
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
  const hand=await read(parts.hand)
  text='VIBRA\n'+hand+'\n'+header+'\n'+await read(parts.name)
- const aspect=await read(strip(360,g.last+5,274,21,4))
- const color=await read(strip(360,g.last+26,274,22,4))
- text+='\nAspecto '+aspect+'\nCor '+color
+ if(/DIESEL/i.test(text))text+='\n'+await read(strip(255,g.top-16,227,16,3))
  notify('Conferindo a emissão',text)
  const label=await read(parts.date)
  await worker.setParameters({tessedit_char_whitelist:'0123456789.,/'})
@@ -60,32 +106,14 @@ async function scanRegions(parts,header){
  }
  const date=dates.find((s,i)=>dates.indexOf(s)!==i)
  text+='\n'+(date?'Data de emissão: '+date.slice(0,2)+'/'+date.slice(2,4)+'/'+date.slice(4):label)
- notify('Conferindo a linha abaixo de Destilação PFE',text)
- await worker.setParameters({tessedit_char_whitelist:''})
- const pfe=await read(parts.pfe)
- const cells=numberRegions(parts.mass)
- await worker.setParameters({tessedit_char_whitelist:'0123456789.,-'})
- if(cells.length===2){
- const [left,right]=cells
- let limit=await read(left)
- if(/^715[.,]?0$/.test(limit)||/^715[.,]?0$/.test(limit=await read(resized(left,.7)))){
- const candidates=[]
- for(const [ratio,threshold] of [[.5,0],[.7,0],[.5,145],[.85,145]]){
- const value=await read(resized(right,ratio,threshold))
- if(/^\d{3}[.,]?\d$/.test(value))candidates.push(value.replace(/[.,]/g,''))
- if(candidates.length===2&&candidates[0]===candidates[1])break
- }
- const agreed=candidates.find((s,i)=>candidates.indexOf(s)!==i)
- const result=agreed||(new Set(candidates).size===1?candidates[0]:null)
- if(result)text+='\n'+pfe+'\nMassa específica a 20°C '+'715,0'+' - '+result.slice(0,3)+','+result[3]
- }
- }
+ notify('Conferindo características e resultados',text)
+ text+='\n'+await scanTable(parts,read)
  }finally{await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})}
- text+='\n'+await read(parts.analysis)
+
  notify('Conferindo a tabela',text)
  return text
 }
-async function photo(file){
+async function photo(file,scanned=false){
  const img=await createImageBitmap(file)
  function crop(x,y,w,h,width){
  const c=document.createElement('canvas')
@@ -104,13 +132,15 @@ async function photo(file){
  // Prioritize small, high contrast regions before full-page recognition.
  notify('Identificando o produto')
  const parts=qualityRegions(img)
+ if(scanned&&!parts)return await ocr(img)
  const header=await ocr(parts?.header||crop(130,0,920,260,1450))
  let text=header
  const partial=()=>{if(/VIBRA|GASOLINA|DIESEL|ETANOL/i.test(text))notify('Conferindo os resultados',text)}
  partial()
  if(parts&&/VIBRA|BOLETIM|CONFORMIDADE|GASOLINA|DIESEL|ETANOL|TANQUE|PRODUTO/i.test(header)){
- text=await scanRegions(parts,header)
- }else if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
+ return await scanRegions(parts,header,scanned)
+ }else if(scanned)return await ocr(img)
+ else if(/VIBRA|BOLETIM DE CONFORMIDADE/i.test(header)){
  await worker.setParameters({tessedit_pageseg_mode:'7'})
  try{
  const line=async c=>(await worker.recognize(c,{}, {text:true,blocks:false,hocr:false,tsv:false})).data.text.trim()
@@ -127,13 +157,13 @@ async function photo(file){
  }
  notify('Lendo a tabela e a emissão')
  // Skip the dark margins and re-read the labeled rows when the sheet moved.
- const center=parts?parts.strip(64,parts.g.last-8,578,Math.round(258*parts.g.scale),3):crop(148,22,880,1220,1760)
+ const center=crop(148,22,880,1220,1760)
  const data=(await worker.recognize(center,{}, {text:true,blocks:true,hocr:false,tsv:false})).data
  const full=data.text
  if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(text+'\n'+full))return full
  text='VIBRA\n'+text+'\n'+full
  partial()
- if(parts)return text
+
  const lines=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines))
  const row=async (line,start,end,offset=0)=>{
  const {y0,y1}=line.bbox
@@ -152,12 +182,6 @@ async function photo(file){
  if(date)text+='\n'+await row(date,70,505)
  const color=lines.find(l=>/^\s*cor\b/i.test(l.text))
  if(color)text+='\nCor '+await row(color,560,883)
- const mass=lines.find(l=>/espec[ií]fica|massa.*20/i.test(l.text))
- if(mass){
- const reading=await row(mass,490,845)
- const vals=reading.match(/\b\d{3}[.,]\d+\b/g)
- if(vals?.length===2&&/[-–—]/.test(reading))text+='\nMassa específica a 20°C '+vals.join(' - ')
- }
  }finally{await worker.setParameters({tessedit_pageseg_mode:'6'})}
  return text
  }finally{img.close()}
@@ -182,7 +206,7 @@ onmessage=async e=>{
  const canvas=document.createElement('canvas'),size=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(size.width,size.height)})
  canvas.width=viewport.width;canvas.height=viewport.height
  await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
- text=await ocr(canvas)
+ text=await photo(canvas,true)
  }
  pages.push(text);page.cleanup()
  }
