@@ -23,8 +23,8 @@ export function cell(col,p,i,config){
  if(!col.length)return fixed.includes(i)?config[i+3]:standard
  const vals=col.map(r=>String(r.v[i]||'').trim()||standard)
  if(vals.every(v=>!v))return ''
- if((fixed.includes(i)||i===1)&&vals.every(v=>v===vals[0]))return vals[0]
- // Keep actual differences visible. Numeric results always stay paired with the NF.
+ if((fixed.includes(i)||i===1||[14,15,16].includes(i))&&vals.every(v=>v===vals[0]))return vals[0]
+
  if(i===11||i===12){
  const unique=new Set(vals.map(v=>v.toUpperCase()))
  if(unique.size===1)return vals[0].toUpperCase()
