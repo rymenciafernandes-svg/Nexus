@@ -19,3 +19,12 @@ test('Aspecto e cor acompanham cada combustível e permanecem vazios se ausentes
  assert.deepEqual(rows.map(r=>[r.v[11],r.v[12]]),[['LII','AMARELADA'],['LI','VERMELHO'],['','']])
  assert.match(printForm({rows,config:defaults}),/AMARELADA/)
 })
+test('Vibra: cabeçalho manuscrito, resultado e emissão em vez da observação',async()=>{
+ const {extract,sheets}=await import('../src/lib/quality.mjs')
+ const [item]=extract('Vibra Boletim de conformidade Número do tanque n: 1741547 Q: 12.000 Nome produto Gasolina comum C Aspecto Límpido e isento de impurezas - - Homogêneo, límpido e isento de impurezas Cor - - Amarelada Massa específica a 20°C kg/m3 715,0 - 731,3 ASTM Álcool Etílico Anidro %(V) 31,0 33,0 32,0 OBS 12.12.2026 Nº 94228.2026 Data de emissão: 14.12.2026')
+ assert.equal(item.p,1)
+ assert.deepEqual(item.v,{0:'12.000',1:'14/12/2026',6:'1741547',11:'LII',12:'AMARELADA',14:'731,3',15:'32,0'})
+ const [b]=extract('VIBRA Gasolina comum Massa específica a 20°C kg/m3 715,0 - ASTM OBS 12.12.2026 Nº 94228.2026')
+ for(const k of [0,1,6,14])assert.equal(b.v[k],'')
+ assert.equal(sheets(extract('Vibra N: 54321 Q: 5000')).length,0)
+})

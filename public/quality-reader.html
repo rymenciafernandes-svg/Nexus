@@ -13,6 +13,41 @@ async function ocr(image){
  }
  return (await worker.recognize(image)).data.text
 }
+async function photo(file){
+ const img=await createImageBitmap(file)
+ function crop(x,y,w,h,width){
+ const c=document.createElement('canvas')
+ c.width=width;c.height=Math.round(width*h*img.height*1152/(w*img.width*1536))
+ const ctx=c.getContext('2d')
+ ctx.drawImage(img,x*img.width/1152,y*img.height/1536,w*img.width/1152,h*img.height/1536,0,0,c.width,c.height)
+ const pixels=ctx.getImageData(0,0,c.width,c.height),d=pixels.data,hist=new Uint32Array(256)
+ for(let i=0;i<d.length;i+=4){d[i]=Math.round(.3*d[i]+.59*d[i+1]+.11*d[i+2]);hist[d[i]]++}
+ const quantile=f=>{let n=f*d.length/4;return hist.findIndex(x=>(n-=x)<=0)}
+ const lo=quantile(.01),hi=quantile(.99)
+ for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=(d[i]-lo)*255/Math.max(1,hi-lo)
+ ctx.putImageData(pixels,0,0)
+ return c
+ }
+ try{
+ let text=await ocr(crop(0,0,1152,1536,Math.min(2200,img.width*2)))
+ if(!/VIBRA|BOLETIM DE CONFORMIDADE/i.test(text)){
+ const head=await ocr(crop(155,0,870,185,1740))
+ if(!/VIBRA/i.test(head))return text
+ text=head+'\n'+text
+ }
+ if(!/VIBRA/i.test(text))return text
+ const body=await ocr(crop(148,22,880,1220,1760))
+ const line=async c=>(await worker.recognize(c)).data.text.trim()
+ await worker.setParameters({tessedit_pageseg_mode:'7'})
+ try{
+ const name=await line(crop(450,163,310,36,1240))
+ const date=await line(crop(111,1090,230,30,1150))
+ const hand=await line(crop(365,110,510,42,2040))
+ const stamp=date.match(/\b\d{2}[./-]\d{2}[./-]20\d{2}\b/)?.[0]
+ return ['VIBRA',hand,body.split(/Nome produto/i)[0].slice(0,200),name,body,text,stamp?'Data de emissão: '+stamp:''].join('\n')
+ }finally{await worker.setParameters({tessedit_pageseg_mode:'6'})}
+ }finally{img.close()}
+}
 onmessage=async e=>{
  if(e.source!==parent||!e.ports.length)return
  const port=e.ports[0],f=e.data
@@ -35,7 +70,7 @@ onmessage=async e=>{
  pages.push(text);page.cleanup()
  }
  await pdf.destroy()
- }else pages.push(await ocr(f))
+ }else pages.push(await photo(f))
  port.postMessage(pages)
  }catch{port.postMessage(null)}
 }

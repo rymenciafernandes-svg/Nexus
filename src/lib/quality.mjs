@@ -7,6 +7,7 @@ export const fixed=[2,3,4,5,7,8,9,10]
 export function sheets(rows,limit=2){
  const pages=[]
  for(const row of rows){
+ if(row.p<0)continue
  let page=pages.find(a=>a.date===row.v[1]&&a.cols[row.p].length<limit)
  if(!page){page={date:row.v[1],cols:fuels.map(()=>[])};pages.push(page)}
  page.cols[row.p].push(row)
@@ -34,8 +35,31 @@ export function printForm({rows,config,limit}){
  }).join('')+'</body></html>'
 }
 export const modelColors=['VERMELHO','AMARELADA','AMARELADA','AMARELO','INCOLOR']
+function emission(text){
+ const m=text.match(/DATA\s+(?:DE\s+)?EMISSAO\s*[:.-]?\s*(\d\d)[.\/-](\d\d)[.\/-](20\d\d)\b/)
+ if(!m)return ''
+ const [,d,month,y]=m
+ return new Date(Date.UTC(+y,+month-1,+d)).toISOString().slice(0,10)===y+'-'+month+'-'+d?d+'/'+month+'/'+y:''
+}
+function vibra(text){
+ const header=text.split(/(?:COD\.?\s*PRODUTO|NOME\s+(?:DO\s+)?PRODUTO|INFORMAC.{1,3} SOBRE|GASOLINA|DIESEL|ETANOL)/)[0]
+ const nf=header.match(/\bN\s*[°º.:=-]*\s*(\d{4,9})(?![\d.,]\d)/)?.[1]||''
+ const volume=header.match(/\bQ\s*[°º.:=-]*\s*(\d{1,3}\.\d{3}|\d{3,6})(?![\d.,]\d)/)?.[1]||''
+ const products=text.match(/(?:OLEO\s+)?DIESEL\s*(?:B\s*)?S\s*(?:500|10)\b|GASOLINA\s+(?:C\s+)?(?:COMUM|PREMIUM)|\bETANOL\b(?!\s+(?:NA|EM|ANIDRO))/g)||[]
+ const product=products[0]||''
+ const p=/500/.test(product)?0:/COMUM/.test(product)?1:/PREMIUM/.test(product)?2:/DIESEL/.test(product)?3:/ETANOL/.test(product)?4:-1
+ const mass=text.match(/MASSA\s+ESPECIFICA\s*A?\s*20\s*[°º]?\s*C\s*(?:KG\s*\/\s*M[3³])?\s*((?:[\d.,–—-]+[ \t]+)*[\d.,–—-]+)/)?.[1]||''
+ const numbers=mass.match(/\b\d{3}[,.]\d+\b/g)||[]
+ const result=numbers.length>=2&&/\d$/.test(mass)?numbers.at(-1).replace('.',','):''
+ const aspect=/HOMOGENEO,?\s+LIMPIDO E ISENTO DE IMPUREZAS|ASPECTO\s*[:=-]?\s*LII\b/.test(text)?'LII':''
+ const color=text.match(/\bCOR[\s.:–—-]+(AMARELAD[AO]|INCOLOR|VERMELH[AO]|AMAREL[AO]|VERDE|AZUL)\b/)?.[1]||''
+ const alcohol=text.match(/ALCOOL ETILICO ANIDRO[^\d]{0,20}\d{1,2}[.,]\d+\s+\d{1,2}[.,]\d+\s+(\d{1,2}[.,]\d+)/)?.[1]||''
+ if(new Set(products).size>1)throw Error('Vários produtos')
+ return [{p,vibra:true,v:{0:volume,1:emission(text),6:nf,11:aspect,12:color,14:result,15:alcohol}}]
+}
 export function extract(raw){
  const text=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+ if(/\bVIBRA\b|BOLETIM DE CONFORMIDADE[\s\S]*DATA DE EMISSAO/.test(text))return vibra(text)
  const refs=[...text.matchAll(/(?:NOTA FISCAL(?: DO PRODUTO)?|\bNF(?:-?E)?)\s*(?:N[º°O.]*)?\s*[:.-]?\s*([\d.]+)/g)]
  if(new Set(refs.map(r=>r[1])).size>1)throw Error('Mais de uma NF na página')
  const data=text.match(/DATA (?:DE |DA )?COLETA\s*[:.-]?\s*(\d{2}\/\d{2}\/\d{4})/)?.[1]||''
