@@ -7,3 +7,8 @@ try{
  console.log('HYDRA marcas',JSON.stringify(data.items.reduce((a,x)=>({...a,[x.brand]:(a[x.brand]||0)+1}),{})))
  fs.writeFileSync('public/brand-latest.json',JSON.stringify(data))
 }catch(e){console.warn('HYDRA marcas indisponíveis',e.message,e.cause?.message)}
+import {collectStations} from '../src/lib/anp.mjs'
+try{
+ const data=await collectStations(true)
+ fs.writeFileSync('public/stations-latest.json',JSON.stringify(data))
+}catch(e){console.warn('Revendas ANP indisponíveis',e.message)}

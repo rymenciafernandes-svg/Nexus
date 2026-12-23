@@ -5,8 +5,8 @@ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim
 const uf=Object.fromEntries(states.split('|').flatMap(s=>[[s.slice(0,2),s.slice(0,2)],[norm(s.slice(3)),s.slice(0,2)]]))
 const number=s=>Number(String(s).replace(',','.'))
 function plain(s){return s.replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&apos;/g,"'").trim()}
-export function parse(bytes,debug=false){
- const parts=unzipSync(bytes,{filter:f=>/^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/.test(f.name)&&f.originalSize<30000000})
+export function parse(bytes,debug=false,stations=false){
+ const parts=unzipSync(bytes,{filter:f=>/^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/.test(f.name)&&f.originalSize<(stations?95000000:30000000)})
  const strings=Array.from(strFromU8(parts['xl/sharedStrings.xml']||new Uint8Array()).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g),m=>plain(m[1]))
  const items=[]
  for(const file of Object.keys(parts).filter(f=>f.includes('worksheets'))){
@@ -20,6 +20,10 @@ export function parse(bytes,debug=false){
  if(debug&&printed++<10)console.log(file,JSON.stringify(cells).slice(0,440))
  const find=re=>Object.keys(cells).find(k=>re.test(norm(cells[k])))
  if(find(/^MUNICIPIO/)&&find(/PRODUTO/)){
+ if(stations){
+ columns=[find(/^(ESTADO|UF)\b/),find(/^MUNICIPIO/),find(/PRODUTO/),find(/PRECO.*VENDA|VALOR.*VENDA|PRECO.*REVENDA/),find(/BANDEIRA/),find(/RAZAO SOCIAL|^REVENDA$/),find(/ENDERECO|LOGRADOURO/),find(/DATA.*COLETA/)]
+ continue
+ }
  columns=[find(/^(ESTADO|UF)\b/),find(/^MUNICIPIO/),find(/PRODUTO/),find(/PRECO MEDIO.*REVENDA|PRECO MEDIO.*VENDA|PRECO MEDIO/),find(/POSTOS|REVENDEDORES/),find(/PRECO MINIMO/),find(/PRECO MAXIMO/)]
  continue
  }
@@ -27,6 +31,13 @@ export function parse(bytes,debug=false){
  const [state,city,product,avg,count,min,max]=columns.map(k=>cells[k])
  const price=number(avg)
  if(!uf[norm(state)]||!city||!product||/GLP|P13/.test(norm(product))||!(price>0&&price<100))continue
+ if(stations){
+ const [, , , ,flag,station,address,day]=columns.map(k=>cells[k])
+ if(!station||!/^GASOLINA/.test(norm(product)))continue
+ const date=Number(day)>40000&&Number(day)<80000?new Date((Number(day)-25569)*86400000).toISOString().slice(0,10):String(day||'').split('/').reverse().join('-')
+ items.push({uf:uf[norm(state)],city,product:norm(product),price,flag:norm(flag)||'SEM INFORMAÇÃO',station,address:address||'',date})
+ continue
+ }
  items.push({uf:uf[norm(state)],city,product:norm(product),price,count:number(count)||0,min:number(min)||null,max:number(max)||null})
  }
  }
@@ -48,4 +59,15 @@ export async function collect(debug=false){
  console.log('ANP cobertura',start,end,items.length,ufs.size,[...new Set(items.map(x=>x.product))].join(','))
  if(ufs.size<20||items.length<300)throw Error('Cobertura insuficiente')
  return {url,start,end,items}
+}
+export async function collectStations(debug=false){
+ const page=await (await get(source)).text()
+ const files=[...page.matchAll(/https:\/\/www\.gov\.br\/anp\/[\w./-]+\/revendas_lpc_(\d{4}_\d\d_\d\d)-(\d{4}_\d\d_\d\d)\.xlsx/gi)]
+ if(!files.length)throw Error('Planilha de revendas não localizada')
+ const [url,a,b]=files.sort((a,b)=>b[2].localeCompare(a[2]))[0]
+ const items=parse(new Uint8Array(await (await get(url)).arrayBuffer()),debug,true)
+ const states=new Set(items.map(i=>i.uf))
+ console.log('Revendas ANP',items.length,states.size,[...new Set(items.map(i=>i.product))].join(','),[...new Set(items.map(i=>i.flag))].filter(f=>/BR DISTR|VIBRA|RAIZEN|IPIRANGA|PETROBRAS|SHELL/.test(f)).join(','))
+ if(!items.length)throw Error('Sem registros válidos')
+ return {url,start:a.replaceAll('_','-'),end:b.replaceAll('_','-'),items}
 }
