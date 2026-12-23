@@ -1,3 +1,4 @@
+import BrandedFuels from './BrandedFuels'
 import {useEffect,useState} from 'react'
 import {supabase} from '../../../lib/supabase'
 import BrazilMap from './BrazilMap'
@@ -39,9 +40,9 @@ export default function FuelPrices({companyId}){
  const select=(label,val,choices,setter)=><label className="text-sm min-w-0">{label}<select className="field mt-1 w-full" value={val} onChange={e=>setter(e.target.value)}><option value="">Todos</option>{choices.map(v=><option key={v}>{v}</option>)}</select></label>
  const products=online.filter(a=>category(a.title)===tab&&norm(search).split(/\s+/).every(t=>norm(a.title).includes(t))).sort((a,b)=>a.price-b.price)
  return <section className="panel space-y-4">
- <div className="flex flex-wrap gap-2 items-center justify-between"><div className="flex gap-2 flex-wrap">{['Combustíveis','Aditivos','Lubrificantes','Outros fluidos'].map(v=><button key={v} className={tab===v?'primary':'secondary'} aria-pressed={tab===v} onClick={()=>{change(v);find('')}}>{v}</button>)}</div>
+ <div className="flex flex-wrap gap-2 items-center justify-between"><div className="flex gap-2 flex-wrap">{['Combustíveis','Por marca','Aditivos','Lubrificantes','Outros fluidos'].map(v=><button key={v} className={tab===v?'primary':'secondary'} aria-pressed={tab===v} onClick={()=>{change(v);find('')}}>{v}</button>)}</div>
  <button className="secondary" disabled={busy} onClick={()=>reload(n=>n+1)}>{busy?'Consultando…':'Atualizar'}</button></div>
- {tab==='Combustíveis'?<>
+ {tab==='Por marca'?<BrandedFuels revision={revision}/>:tab==='Combustíveis'?<>
  {err&&<p role="status">{err}</p>}
  {data&&<><p className="small"><a className="underline" href={data.url}>ANP · Semana de {date(data.start)} a {date(data.end)}</a> · Médias municipais de revenda por {unit}. A pesquisa cobre uma amostra de postos.</p>
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
