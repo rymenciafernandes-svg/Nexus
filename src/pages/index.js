@@ -59,25 +59,25 @@ export default function Home(){
  if(recoveryMode||!session)return <div className="min-h-screen relative overflow-hidden bg-[var(--nx-canvas)] flex items-center justify-center px-3 py-4 sm:px-8">
  <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{background:'radial-gradient(ellipse at 78% 15%,rgb(var(--nx-accent-rgb) / .14),transparent 44%),linear-gradient(135deg,var(--nx-depth) 0%,var(--nx-panel) 55%,var(--nx-canvas) 100%)'}}/>
  <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[.12]" style={{backgroundImage:'repeating-linear-gradient(120deg,transparent 0,transparent 75px,rgb(var(--nx-accent-rgb) / .18) 76px,transparent 77px)'}}/>
- <div className="relative z-10 w-full max-w-[1080px] overflow-hidden rounded-[18px] md:rounded-[26px] border border-[var(--nx-line)] bg-[var(--nx-sidebar)] shadow-[0_30px_100px_rgba(0,0,0,.55)] grid md:grid-cols-[.95fr_1.05fr]">
-  <div className="relative min-h-0 md:min-h-[560px] overflow-hidden bg-[var(--nx-selected)] px-5 py-4 sm:p-10 md:p-12 flex flex-col justify-between">
+ <div className="relative z-10 w-full max-w-[960px] overflow-hidden rounded-[18px] md:rounded-[26px] border border-[var(--nx-line)] bg-[var(--nx-sidebar)] shadow-[0_30px_100px_rgba(0,0,0,.55)] grid md:grid-cols-[.95fr_1.05fr]">
+  <div className="relative min-h-0 md:min-h-[480px] overflow-hidden bg-[var(--nx-selected)] px-5 py-4 sm:p-7 lg:p-10 flex flex-col justify-between">
    <div aria-hidden="true" className="absolute -right-24 top-24 h-80 w-80 rounded-full border-[45px] border-nexus-400/[.08]"/>
    <div aria-hidden="true" className="absolute -bottom-44 -left-32 h-96 w-96 rounded-full border-[65px] border-nexus-400/[.07]"/>
    <div className="relative flex items-center gap-3 text-[var(--nx-shine)]"><Package size={28}/><span className="text-lg md:text-xl font-black tracking-[.2em]">HYDRA</span></div>
-   <div className="relative hidden md:block mt-10 md:mt-0"><div className="mb-3 text-xs font-bold tracking-[.23em] text-nexus-300/80">GESTÃO INTEGRADA</div><h1 className="max-w-[390px] text-3xl sm:text-4xl lg:text-[46px] font-extrabold leading-[1.14] tracking-tight text-white">O controle que sua operação precisa.</h1><p className="mt-5 max-w-[370px] text-sm leading-7 text-[var(--nx-dim)]">Uma plataforma. Todos os setores conectados à sua gestão.</p></div>
+   <div className="relative hidden md:block mt-10 md:mt-0"><div className="mb-3 text-xs font-bold tracking-[.23em] text-nexus-300/80">GESTÃO INTEGRADA</div><h1 className="max-w-[390px] text-3xl md:text-3xl lg:text-[40px] font-extrabold leading-[1.14] tracking-tight text-white">O controle que sua operação precisa.</h1><p className="mt-3 max-w-[370px] text-sm leading-6 text-[var(--nx-dim)]">Uma plataforma. Todos os setores conectados à sua gestão.</p></div>
    <div className="relative hidden md:flex items-center gap-3 text-xs text-[var(--nx-dim)]"><span className="h-2 w-2 rounded-full bg-nexus-400"/><span>Estoque</span><span className="opacity-50">/</span><span>Faturamento</span><span className="opacity-50">/</span><span>Comercial</span></div>
   </div>
-  <div className="flex flex-col justify-center px-5 pb-6 pt-6 sm:p-10 lg:px-16 lg:py-14">
+  <div className="flex flex-col justify-center px-5 pb-6 pt-6 sm:p-7 lg:px-12 lg:py-8">
    {(forgot||recoveryMode)?<PasswordRecovery mode={recoveryMode||'request'} account={session?.user?.email} email={email} setEmail={setEmail} back={()=>{if(recoveryMode)window.location.replace('/');else setForgot(false)}}/>:<>
-   <div className="mb-6 md:mb-9"><div className="hidden md:inline-flex mb-5 h-11 w-11 items-center justify-center rounded-xl border border-[var(--nx-outline)] bg-[var(--nx-hover)] text-nexus-300"><LockKeyhole size={21}/></div><p className="text-xs font-semibold tracking-[.2em] uppercase text-[var(--nx-shine)]">Bem-vindo ao HYDRA</p><h2 className="mt-3 text-[24px] sm:text-[30px] font-extrabold tracking-tight text-white">Entre na sua conta</h2><p className="mt-2 text-sm text-[var(--nx-dim)]">Utilize seu e-mail e senha para continuar.</p></div>
-   <form onSubmit={login} className="space-y-4 md:space-y-5">
+   <div className="mb-5"><div className="hidden md:inline-flex mb-3 h-10 w-10 items-center justify-center rounded-xl border border-[var(--nx-outline)] bg-[var(--nx-hover)] text-nexus-300"><LockKeyhole size={21}/></div><p className="text-xs font-semibold tracking-[.2em] uppercase text-[var(--nx-shine)]">Bem-vindo ao HYDRA</p><h2 className="mt-2 text-[24px] lg:text-[27px] font-extrabold tracking-tight text-white">Entre na sua conta</h2><p className="mt-2 text-sm text-[var(--nx-dim)]">Utilize seu e-mail e senha para continuar.</p></div>
+   <form onSubmit={login} className="space-y-3.5">
     <label className="block text-sm font-medium text-[var(--nx-ink)]">E-mail<input className="field mt-2 w-full !rounded-xl !py-3" type="email" autoComplete="username" placeholder="seuemail@empresa.com" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
     <label className="block text-sm font-medium text-[var(--nx-ink)]">Senha<input className="field mt-2 w-full !rounded-xl !py-3" type="password" autoComplete="current-password" placeholder="Digite sua senha" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
     <button type="button" disabled={authenticating} className="block ml-auto text-sm font-semibold text-[var(--nx-shine)] hover:underline" onClick={()=>{setPassword('');setError('');setForgot(true)}}>Esqueci minha senha</button>
     {error&&<p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
-    <button type="submit" disabled={authenticating} className="primary w-full !rounded-xl !py-3.5 font-bold transition-all hover:brightness-110 disabled:opacity-60">{authenticating?'Verificando acesso...':'Entrar no HYDRA'}</button>
+    <button type="submit" disabled={authenticating} className="primary w-full !rounded-xl !py-3 font-bold transition-all hover:brightness-110 disabled:opacity-60">{authenticating?'Verificando acesso...':'Entrar no HYDRA'}</button>
    </form></> }
-   <p className="mt-6 md:mt-9 border-t border-[var(--nx-line)] pt-5 text-center text-xs text-[var(--nx-dim)]">Acesso exclusivo para usuários autorizados</p>
+   <p className="mt-5 border-t border-[var(--nx-line)] pt-3 text-center text-xs text-[var(--nx-dim)]">Acesso exclusivo para usuários autorizados</p>
   </div>
  </div>
  </div>;
