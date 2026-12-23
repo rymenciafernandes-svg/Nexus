@@ -159,6 +159,7 @@ server.listen(0,'127.0.0.1',async()=>{
  if((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length!==1)throw Error('Mais de uma página para '+count+' boletins')
  console.log(count+' boletins em uma folha A4')
  }
+ await require('./recovery-smoke.cjs')(page,babel)
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })
