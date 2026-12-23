@@ -44,13 +44,22 @@ function context(view,x,target){
 export default function Market({companyId,products,view,admin}){
  const [inventory,setInventory]=useState({})
  const [scope,setScope]=useState('all'),[batch,setBatch]=useState([]),[notice,tell]=useState('')
+ const [auto,setAuto]=useState([]),[autoSearch,setAutoSearch]=useState(''),[autoError,setAutoError]=useState(false)
  const main=view==='market'
  const [mapMode,setMapMode]=useState(false)
  const [open,setOpen]=useState(main),[geo,setGeo]=useState([]),[quotes,setQuotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0)
  const [filter,set]=useState(empty),[query,search]=useState(''),[id,pick]=useState(''),[target,setTarget]=useState(30),[draft,edit]=useState({uf:'MS',city:'',district:'',source:'',price:'',observed:today()}),[pending,stage]=useState([])
  useEffect(()=>{if(!open)return;let live=true
  fetch('/api/commercial-geography').then(r=>r.json()).then(a=>{if(live&&Array.isArray(a))setGeo(a)}).catch(()=>{})
+ let fetching=false
  async function load(){
+  if(fetching)return
+  fetching=true
+  if(main){
+   supabase.rpc('hydra_auto_prices',{p_company:companyId}).then(({data,error})=>{
+    if(live){setAutoError(!!error);setAuto(error?[]:data||[])}
+   },()=>{if(live){setAutoError(true);setAuto([])}})
+  }
   setBusy(true);setError('')
   try{const all=[]
    const items=[]
@@ -69,10 +78,15 @@ export default function Market({companyId,products,view,admin}){
     all.push(...data);if(data.length<500)break
    }
    if(live)setQuotes(all)
-  }catch(e){if(live)setError(e.message)}finally{if(live)setBusy(false)}
+  }catch(e){if(live)setError(e.message)}finally{fetching=false;if(live)setBusy(false)}
  }
- load();return()=>{live=false}
+ load()
+ const refresh=()=>{if(main&&!document.hidden)load()}
+ const timer=main?setInterval(refresh,180000):null
+ if(main)document.addEventListener('visibilitychange',refresh)
+ return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
  },[open,revision,companyId,filter.days])
+ const offers=auto.filter(a=>norm(autoSearch).split(/\s+/).every(term=>norm(a.title).includes(term)))
  const states=filter.region?regions[filter.region].split(' '):Object.values(regions).join(' ').split(' ')
  const places=useMemo(()=>[...geo,...quotes.map(q=>[q.uf,q.city,q.district])],[geo,quotes])
  const area=places.filter(([uf])=>filter.uf?uf===filter.uf:states.includes(uf))
@@ -139,6 +153,15 @@ export default function Market({companyId,products,view,admin}){
  {main&&<div className="flex flex-wrap items-center justify-between gap-3">
  <div><h3 className="font-semibold">Radar nacional de preços</h3><p className="small">Cardápios às 07h10 de MS · Ofertas unitárias da Casa Santa Luzia em lotes ao longo do dia e dados de <a href="https://prices.openfoodfacts.org/" className="underline">Open Prices</a> (ODbL) por código de barras. ● indica produto com cotação.</p></div>
  <button type="button" disabled={busy} className="secondary" onClick={()=>reload(v=>v+1)}>Recarregar dados</button></div>}
+ {main&&<details className="panel" key={companyId}>
+ <summary className="cursor-pointer font-semibold">Lubrificantes e aditivos · AutoZ · {autoError?'Consulta indisponível':auto.length+' ofertas online'}</summary>
+ <p className="small mt-2">Coleta a cada 6 horas. O painel consulta os dados a cada 3 minutos. Ofertas online sem frete, fora dos filtros geográficos e da mediana regional. Confira embalagem e quantidade.</p>
+ <input type="search" aria-label="Buscar ofertas automotivas" className="field w-full my-3" placeholder="Buscar por marca, aditivo, 15W40…" value={autoSearch} onChange={e=>setAutoSearch(e.target.value)}/>
+ <div className="max-h-80 overflow-auto">{offers.map(a=><div key={a.sku} className="flex items-center justify-between gap-3 border-b border-[var(--nx-line)] py-2 text-sm">
+ <div><a href={'https://www.autoz.com.br/'+encodeURIComponent(a.slug)+'/p'} target="_blank" rel="noopener noreferrer" className="underline">{a.title}</a><div className="small">Consultado em {new Date(a.seen).toLocaleString('pt-BR')}</div></div>
+ <strong className="whitespace-nowrap">{brl(+a.price)}</strong></div>)}
+ {!offers.length&&<p>{autoError?'Falha na consulta. Tente recarregar.':'Nenhuma oferta encontrada.'}</p>}</div>
+ </details>}
  {main&&<div className="space-y-3">
  <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">{[['all','Catálogo',products.length],['price','Com preço no recorte',covered.size],['linked','Com EAN',linked.length],['pending','Vincular EAN',missing.length]].map(([k,label,count])=><button type="button" key={k} aria-pressed={scope===k} className="p-3 text-left border rounded-xl bg-[var(--nx-field)]" style={{borderColor:scope===k?'var(--nx-shine)':'var(--nx-line)'}} onClick={()=>{setScope(k);pick('');search('')}}><div className="small">{label}</div><strong className="text-xl">{count}</strong></button>)}</div>
  <p className="small">{eligible.length} itens elegíveis · {linked.filter(x=>x.last_check).length} EANs consultados na loja. A consulta pode retornar sem oferta. Itens sem EAN ainda podem ter correspondência pelo nome e volume.</p>
