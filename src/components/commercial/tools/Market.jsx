@@ -1,3 +1,4 @@
+import WebPrices from './WebPrices'
 import {validGTIN} from './gtin'
 import BrazilMap from './BrazilMap'
 import {useEffect,useMemo,useState} from 'react'
@@ -96,7 +97,7 @@ export default function Market({companyId,products,view,admin}){
  const linked=Object.values(inventory).filter(x=>x.ean)
  const eligible=products.filter(p=>inventory[p.id])
  const missing=eligible.filter(p=>!inventory[p.id].ean)
- const match=p=>(scope==='all'||scope==='price'&&covered.has(p.id)||scope==='linked'&&inventory[p.id]?.ean||scope==='pending'&&inventory[p.id]&&!inventory[p.id].ean)&&norm(p.code+' '+p.name+' '+(inventory[p.id]?.ean||'')).includes(norm(query))
+ const match=p=>(scope==='all'||scope==='price'&&covered.has(p.id)||scope==='linked'&&inventory[p.id]?.ean||scope==='pending'&&inventory[p.id]&&!inventory[p.id].ean)&&norm(query).split(/\s+/).every(t=>norm(p.code+' '+p.name+' '+(inventory[p.id]?.ean||'')).includes(t))
  const list=stats.filter(x=>match(x.p))
  const product=products.find(p=>p.id===id&&match(p))||list[0]?.p||products.find(match)
  const binding=inventory[product?.id]
@@ -188,6 +189,7 @@ export default function Market({companyId,products,view,admin}){
  <p className="small">Brasil · {geo.length} municípios na base geográfica · {stats.length} produtos com preços no recorte. As cotações podem cobrir apenas parte das localidades. <button className="underline" onClick={()=>{set(empty);pick('');search('');setScope('all')}}>Limpar filtros</button></p>
  <div className="flex gap-2" role="group" aria-label="Visualização dos preços">{['Tabela','Mapa do Brasil'].map((name,i)=><button key={name} aria-pressed={mapMode===!!i} className={mapMode===!!i?'primary':'secondary'} onClick={()=>{if(product)pick(product.id);setMapMode(!!i)}}>{name}</button>)}</div>
  {mapMode&&!busy&&<BrazilMap national={national} product={product} filter={filter} rows={current?.rows||[]} onArea={(uf,region)=>{if(product)pick(product.id);set({...filter,uf,region,district:'',city:''})}}/>}
+ {main&&product&&<WebPrices key={companyId+product.id} companyId={companyId} product={product} ean={binding?.ean}/>}
  {main&&binding&&<div className="rounded-xl p-3 bg-[var(--nx-field)] space-y-2" key={product.id}>
  <strong>{product.name}</strong>
  <p className="small">{binding.ean?'EAN '+binding.ean+' · '+binding.origin:'Sem código de barras confirmado'} · {binding.last_check?new Date(binding.last_check).toLocaleString('pt-BR')+' · '+(binding.status||'Consultando'):binding.ean?'Na fila de consulta':'Verifique o código da embalagem'}</p>
