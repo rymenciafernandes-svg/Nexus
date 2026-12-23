@@ -1,4 +1,5 @@
 import {useState,useEffect} from 'react'
+import {cityKey} from '../../../lib/nearby.mjs'
 import BrazilMap from './BrazilMap'
 import {norm,regions,median} from './market'
 
@@ -12,7 +13,7 @@ async function read(path){
  if(!r.ok)throw Error()
  return r.json()
 }
-export default function BrandedFuels({revision}){
+export default function BrandedFuels({revision,places=[]}){
  const [data,set]=useState(),[status,say]=useState(''),[brand,choose]=useState('Petrobras Podium'),[query,search]=useState('')
  const [area,setArea]=useState({}),[history,past]=useState(false),[map,show]=useState(true)
  useEffect(()=>{
@@ -57,7 +58,7 @@ export default function BrandedFuels({revision}){
  const options=[...new Set(all.filter(x=>x.product===type).map(x=>x.flag))].sort()
  const pool=flags?all.filter(x=>x.product===type&&(!flag||x.flag===flag)).map(x=>({...x,brand:x.flag,title:'ANP',source:stations.url})):offers.filter(x=>x.brand===brand)
  const national=pool.filter(x=>norm([x.brand,x.city,x.uf,x.station,x.address,x.title].join(' ')).includes(norm(query)))
- const rows=national.filter(x=>(!area.uf||area.uf===x.uf)&&(!area.region||regions[area.region]?.split(' ').includes(x.uf)))
+ const rows=national.filter(x=>(!area.city||cityKey(x.uf,x.city)===cityKey(area.uf,area.city))&&(!area.uf||area.uf===x.uf)&&(!area.region||regions[area.region]?.split(' ').includes(x.uf)))
  return <>
  <div className="flex flex-wrap gap-2">
  {[true,false].map(v=><button key={String(v)} aria-pressed={flags===v} className={flags===v?'primary':'secondary'} onClick={()=>{toggle(v);setArea({});search('')}}>{v?'Bandeiras · ANP':'Produtos por marca'}</button>)}
@@ -72,13 +73,17 @@ export default function BrandedFuels({revision}){
  <button className={!map?'primary':'secondary'} onClick={()=>show(false)}>Tabela</button>
  {!flags&&<select aria-label="Período" value={history?'old':'recent'} onChange={e=>{past(e.target.value==='old');setArea({});search('')}}>
  <option value="recent">Últimos 30 dias</option><option value="old">Histórico · anteriores a 30 dias</option></select>}
+ {area.uf&&<select aria-label="Município" className="max-w-full" value={area.city||''} onChange={e=>setArea({...area,city:e.target.value})}>
+ <option value="">Todos os municípios</option>
+ {area.uf&&places.filter(([u])=>u===area.uf).map(([,name])=><option key={name}>{name}</option>)}
+ </select>}
  <input className="flex-1 min-w-0" aria-label="Pesquisar posto ou município" placeholder="Município, UF, posto ou endereço" value={query} onChange={e=>{search(e.target.value);setArea({})}}/>
  {(area.region||area.uf)&&<button className="secondary" onClick={()=>setArea({})}>{area.uf||area.region} · Limpar filtro</button>}
  </div>
  {flags?<p className="small">ANP {stations&&<a href={stations.url} className="underline">· {stations.start.split('-').reverse().join('/')} a {stations.end.split('-').reverse().join('/')}</a>} · A bandeira identifica a rede do posto. Para consultar Grid, Podium e outras linhas específicas, selecione Produtos por marca.</p>:<p className="small">Preços por litro. AL · última venda na consulta da Sefaz. MG e MS · pesquisas pontuais do Procon. Datas e fontes na tabela. Estados sem marcador não têm cotação nesta seleção.</p>}
  {(flags?message:status)&&<p role="status">{flags?message:status}</p>}
  {map&&<BrazilMap filter={area} product={{branded:true,name:(flags?type+' · '+(flag||'Todas as bandeiras'):brand)+' · R$/L',price:median(national.map(x=>x.price))}} rows={rows} national={national} onArea={(uf,region)=>setArea({uf,region})}/>}
- <strong>{rows.length} cotações · {area.uf||area.region||'Brasil'}</strong>
+ <strong>{rows.length} cotações · {area.city||area.uf||area.region||'Brasil'}</strong>
  {!rows.length?<p>{query?'Nenhum resultado para a busca.':'Sem cotação confirmada nesta consulta.'}</p>:
  <div className="overflow-auto max-h-[60vh]"><table className="w-full text-sm text-left">
  <thead><tr>{[flags?'Bandeira':'Gasolina','R$/L','Município','Posto','Data e fonte'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead>
