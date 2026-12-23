@@ -173,7 +173,7 @@ export default function Market({companyId,products,view,admin}){
  {busy?<p>Carregando…</p>:current?<article className="space-y-3">
  <strong>{current.p.name}</strong>
  <p className="small">Última observação em {timeline[0]?.date.split('-').reverse().join('/')}</p>
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[['Preço Nexus',+product.price>0?brl(product.price):'—'],['Mediana observada',brl(current.ref)],['Nexus × mediana',percent(current.gap)],['Margem na mediana',percent(current.margin)]].map(([k,v])=><div key={k} className="rounded-xl p-3 bg-[var(--nx-field)]"><p className="small">{k}</p><strong className="text-lg">{v}</strong></div>)}</div>
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[['Preço HYDRA',+product.price>0?brl(product.price):'—'],['Mediana observada',brl(current.ref)],['HYDRA × mediana',percent(current.gap)],['Margem na mediana',percent(current.margin)]].map(([k,v])=><div key={k} className="rounded-xl p-3 bg-[var(--nx-field)]"><p className="small">{k}</p><strong className="text-lg">{v}</strong></div>)}</div>
  <label className="text-sm">Meta de margem (%) <input className="field" style={{width:92}} type="number" min="0" max="99" value={target} onChange={e=>setTarget(Math.min(99,Math.max(0,+e.target.value)))}/></label>
  <p>{context(view,current,target)}</p>
  <details className="rounded-lg border border-[var(--nx-line)] p-3"><summary className="cursor-pointer font-semibold">Histórico regional · {timeline.length} dia(s) com preços</summary>
@@ -183,15 +183,15 @@ export default function Market({companyId,products,view,admin}){
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{[...new Set(current.rows.map(q=>q.district+' / '+q.uf))].map(key=>{
  const sample=current.rows.filter(q=>q.district+' / '+q.uf===key)
  const mid=median(sample.map(r=>+r.price))
- return <div key={key} className="rounded-lg border border-[var(--nx-line)] p-3"><strong>{key}</strong><p>Mediana {brl(mid)} · {sample.length} fonte(s)</p><p className="small">Nexus × comarca {+product.price>0?percent((product.price/mid-1)*100):'—'}</p></div>
+ return <div key={key} className="rounded-lg border border-[var(--nx-line)] p-3"><strong>{key}</strong><p>Mediana {brl(mid)} · {sample.length} fonte(s)</p><p className="small">HYDRA × comarca {+product.price>0?percent((product.price/mid-1)*100):'—'}</p></div>
  })}</div>
- <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Município','Comarca','Fonte','Consulta','Preço','Nexus × fonte',''].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody>{current.rows.slice().sort((a,b)=>a.price-b.price).map(q=>{
+ <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Município','Comarca','Fonte','Consulta','Preço','HYDRA × fonte',''].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody>{current.rows.slice().sort((a,b)=>a.price-b.price).map(q=>{
  const url=q.source.match(/https?:\/\/\S+/i)?.[0]
  return <tr key={q.id} className="border-t border-[var(--nx-line)]">{[q.city+' / '+q.uf,q.district,url?<a className="underline" href={url} target="_blank" rel="noopener noreferrer">{q.source.replace(url,'').trim()||url}</a>:q.source,q.observed.split('-').reverse().join('/'),brl(q.price),+product.price>0?percent((product.price/q.price-1)*100):'—'].map((v,i)=><td key={i} className="p-2">{v}</td>)}<td>{admin&&!q.source.includes("cardápio automático")&&!q.source.startsWith("Open Prices")&&<button disabled={busy} onClick={()=>window.confirm('Excluir somente esta cotação externa?')&&save(q.id,true)}>Excluir</button>}</td></tr>
  })}</tbody></table></div>
  </article>:<p>Sem cotação para este produto nos filtros selecionados. Nenhum preço foi estimado.</p>}
  {list.length>0&&<details open={main}><summary className="cursor-pointer">Comparativo de produtos ({list.length})</summary><div className="max-h-72 overflow-auto">{list.map(x=><button key={x.p.id} className="w-full flex flex-wrap justify-between gap-2 text-left py-2 border-b border-[var(--nx-line)]" onClick={()=>pick(x.p.id)}><span>{x.p.name}</span><span>{brl(x.lo)} a {brl(x.hi)} · {percent(x.gap)} · {x.rows.length} fontes</span></button>)}</div>
- <button className="secondary mt-2" onClick={()=>exportXlsx('precos-regionais.xlsx',['Código','Produto','Nexus','Mediana','Diferença %','UF','Comarca','Cidade','Fonte','Data','Preço'],list.flatMap(x=>x.rows.map(r=>[x.p.code,x.p.name,x.p.price,x.ref,x.gap??'',r.uf,r.district,r.city,r.source,r.observed,r.price])))}>Exportar comparação</button></details>}
+ <button className="secondary mt-2" onClick={()=>exportXlsx('precos-regionais.xlsx',['Código','Produto','HYDRA','Mediana','Diferença %','UF','Comarca','Cidade','Fonte','Data','Preço'],list.flatMap(x=>x.rows.map(r=>[x.p.code,x.p.name,x.p.price,x.ref,x.gap??'',r.uf,r.district,r.city,r.source,r.observed,r.price])))}>Exportar comparação</button></details>}
  {admin&&<details><summary className="cursor-pointer">Registrar cotação ou importar CSV</summary>
  <p className="small my-3">Registre o preço de uma unidade comercial de {product?.name}. Para delivery, inclua “cardápio” na fonte. O preço interno não muda.</p>
  <form className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" onSubmit={e=>{e.preventDefault();try{save([parse({codigo:product?.code,uf:draft.uf,municipio:draft.city,comarca:draft.district,fonte:draft.source,data:draft.observed,preco:draft.price})])}catch(e){setError(e.message)}}}>

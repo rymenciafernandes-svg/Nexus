@@ -4,11 +4,11 @@ import {AbsoluteFill,interpolate,spring,useCurrentFrame,useVideoConfig} from 're
 const C={bg:'var(--nx-depth)',green:'var(--nx-shine)',deep:'var(--nx-hover)',line:'var(--nx-line)',white:'var(--nx-ink)',muted:'var(--nx-dim)',gold:'var(--nx-light)'};
 const FPS=30,BEAT=180;
 const steps=[
- {tag:'NEXUS · GESTÃO INTEGRADA',title:'A gestão evoluiu.',sub:'Conheça uma nova forma de organizar sua empresa.',metric:'NEXUS',rows:['ESTOQUE','FATURAMENTO','COMERCIAL'],accent:'var(--nx-shine)'},
+ {tag:'HYDRA · GESTÃO INTEGRADA',title:'A gestão evoluiu.',sub:'Conheça uma nova forma de organizar sua empresa.',metric:'HYDRA',rows:['ESTOQUE','FATURAMENTO','COMERCIAL'],accent:'var(--nx-shine)'},
  {tag:'ESTOQUE',title:'Tudo sob controle.',sub:'Conferências, produtos, validades e relatórios.',metric:'2.773',rows:['Importação XPERT','Contagem de estoque','Relatórios e cartazes'],accent:'var(--nx-light)'},
  {tag:'FATURAMENTO',title:'Mais agilidade.',sub:'Ordens de compra, notas fiscais e acompanhamento.',metric:'OC',rows:['Gerador de ordens','Envio de documentos','Vencimentos e clientes'],accent:'var(--nx-light)'},
  {tag:'COMERCIAL',title:'Decida com dados.',sub:'Analise margens e simule novos cenários.',metric:'%',rows:['Análise inteligente','Simular margem','Histórico de preços'],accent:'var(--nx-light)'},
- {tag:'NEXUS',title:'Sua empresa. Seu ritmo.',sub:'Estoque, faturamento e comercial em um só lugar.',metric:'N',rows:['ORGANIZAÇÃO','CLAREZA','CONTROLE'],accent:'var(--nx-shine)'}
+ {tag:'HYDRA',title:'Sua empresa. Seu ritmo.',sub:'Estoque, faturamento e comercial em um só lugar.',metric:'H',rows:['ORGANIZAÇÃO','CLAREZA','CONTROLE'],accent:'var(--nx-shine)'}
 ];
 const ease=(frame,start,end)=>interpolate(frame,[start,end],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 const Card=({text,index,local,color})=>{const p=spring({frame:local-18-index*9,fps:FPS,config:{damping:19,stiffness:85}});return <div style={{display:'flex',alignItems:'center',gap:17,opacity:p,transform:`translateX(${(1-p)*48}px)`,background:'var(--nx-hover)',border:'1px solid var(--nx-outline)',borderRadius:15,padding:'18px 20px',fontSize:22,fontWeight:700}}><span style={{width:13,height:13,background:color,borderRadius:4,boxShadow:'0 0 18px '+color}}/>{text}</div>};
@@ -22,8 +22,8 @@ export const NexusIntro=()=>{
   <AbsoluteFill style={{backgroundImage:'linear-gradient(color-mix(in srgb,var(--nx-shine) 19%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--nx-shine) 19%,transparent) 1px,transparent 1px)',backgroundSize:'95px 95px',opacity:.3,transform:`translateX(${drift%95}px)`}}/>
   <div style={{position:'absolute',top:-280,right:-180,width:740,height:740,border:'1px solid color-mix(in srgb,var(--nx-shine) 27%,transparent)',borderRadius:'50%',boxShadow:'0 0 0 85px color-mix(in srgb,var(--nx-shine) 3%,transparent),0 0 0 180px color-mix(in srgb,var(--nx-shine) 3%,transparent)'}}/>
   <div style={{position:'absolute',top:50,left:75,display:'flex',alignItems:'center',gap:20,color:C.green}}>
-   <div style={{width:54,height:54,border:'3px solid '+C.green,borderRadius:13,display:'flex',alignItems:'center',justifyContent:'center',fontSize:37,fontWeight:900,transform:`rotate(${(1-enter)*-22}deg)`}}>N</div>
-   <span style={{fontSize:32,fontWeight:900,letterSpacing:9}}>NEXUS</span>
+   <div style={{width:54,height:54,border:'3px solid '+C.green,borderRadius:13,display:'flex',alignItems:'center',justifyContent:'center',fontSize:37,fontWeight:900,transform:`rotate(${(1-enter)*-22}deg)`}}>H</div>
+   <span style={{fontSize:32,fontWeight:900,letterSpacing:9}}>HYDRA</span>
   </div>
   <div style={{position:'absolute',left:75,right:75,top:150,bottom:105,display:'flex',alignItems:'center',gap:75,opacity}}>
    <div style={{flex:1.15,transform:`translateY(${(1-enter)*45}px)`}}>

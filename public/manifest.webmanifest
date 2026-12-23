@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "NEXUS — Plataforma de Gestão Integrada",
-  "short_name": "NEXUS",
+  "name": "HYDRA — Plataforma de Gestão Integrada",
+  "short_name": "HYDRA",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -9,19 +9,19 @@
   "theme_color": "#081710",
   "icons": [
     {
-      "src": "/nexus-icon.svg",
+      "src": "/hydra-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/api/pwa-icon?size=192",
+      "src": "/api/pwa-icon?v=hydra&size=192",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/api/pwa-icon?size=512",
+      "src": "/api/pwa-icon?v=hydra&size=512",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"

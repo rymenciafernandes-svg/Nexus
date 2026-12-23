@@ -76,7 +76,7 @@ export default function NexusPurchaseOrder({companyId}){
  {noPrices&&<p style={{border:'1px solid #111',padding:6,margin:0,fontWeight:'bold'}}>ORDEM DE COMPRA SEM VALORES — PREÇOS NÃO INFORMADOS</p>}
  <div className="oc-band">CONDIÇÕES COMERCIAIS</div><table><tbody><tr><td><strong>Prazo de entrega:</strong> {order.delivery||'—'}</td><td><strong>Pagamento:</strong> {order.payment||'—'}</td></tr><tr><td colSpan={2} style={{minHeight:60}}><strong>Observações:</strong><div style={{whiteSpace:'pre-wrap',minHeight:42}}>{order.notes||'—'}</div></td></tr></tbody></table>
  <div className="oc-band">ASSINATURAS</div><div style={{border:'1px solid #111',borderTop:0}} className="oc-sign"><div>Responsável pela compra — COPASUL</div><div>Fornecedor / Recebimento</div></div>
- <p style={{textAlign:'center',fontSize:9,marginTop:12}}>Documento comercial gerado pelo NEXUS · Não substitui documento fiscal.</p>
+ <p style={{textAlign:'center',fontSize:9,marginTop:12}}>Documento comercial gerado pelo HYDRA · Não substitui documento fiscal.</p>
  </article></div>}
  </div>;
 }

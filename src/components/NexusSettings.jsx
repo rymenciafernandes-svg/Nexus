@@ -13,7 +13,7 @@ export default function NexusSettings({companyName,userId}) {
     <div className="panel"><h2 className="text-xl font-semibold">Configurações do Sistema</h2></div>
     <div className="panel space-y-4">
       <h3 className="font-semibold">Aparência</h3>
-      <label className="block text-sm">Tema do Nexus
+      <label className="block text-sm">Tema do HYDRA
         <select className="field mt-1 w-full max-w-sm" value={appearance.theme} onChange={e=>update({...appearance,theme:e.target.value})}>
           {Object.entries(themes).map(([key,name])=><option key={key} value={key}>{name}</option>)}
         </select>

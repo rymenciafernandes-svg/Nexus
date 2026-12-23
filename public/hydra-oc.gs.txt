@@ -1,0 +1,51 @@
+// Cole em um projeto privado do Apps Script da conta responsável.
+// Execute prepararHydra uma vez. Copie a chave nas propriedades do script.
+const REMETENTE = 'SUBSTITUA_PELO_EMAIL_DA_CONTA';
+function verificarConta_() {
+  if (Session.getEffectiveUser().getEmail().toLowerCase() !== REMETENTE)
+    throw Error('Entre na conta do Deivid para autorizar o envio.');
+  return MailApp.getRemainingDailyQuota();
+}
+function prepararHydra() {
+  const saldo = verificarConta_();
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('OC_GAS_SECRET'))
+    p.setProperty('OC_GAS_SECRET', Utilities.getUuid() + Utilities.getUuid());
+  console.log('Conta confirmada. Cota disponível: ' + saldo + '. Copie OC_GAS_SECRET em Configurações do projeto > Propriedades do script.');
+}
+function resposta_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+function doPost(e) {
+  const p = PropertiesService.getScriptProperties();
+  const secret = p.getProperty('OC_GAS_SECRET');
+  const {body, sig} = JSON.parse(e.postData.contents);
+  if (!secret || !body || !sig) return resposta_({error:'auth'});
+  const check = Utilities.computeHmacSha256Signature(body, secret, Utilities.Charset.UTF_8)
+    .map(n => (n & 255).toString(16).padStart(2,'0')).join('');
+  if (check !== sig) return resposta_({error:'auth'});
+  const {id,ts,action,to,subject,text,pdf} = JSON.parse(body);
+  if (!Number.isFinite(ts) || Math.abs(Date.now()-ts)>120000) return resposta_({error:'expired'});
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return resposta_({error:'busy'});
+  try {
+    const saldo = verificarConta_();
+    if (action==='check') return resposta_({ok:true,id,saldo});
+    if (action!=='send' || !/^[a-f0-9-]{36}$/i.test(id) || !Array.isArray(to) ||
+        !to.length || to.length>20 || to.some(x=>!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(x)) ||
+        !subject || /[\r\n]/.test(subject)) return resposta_({error:'invalid'});
+    const key = 'oc:'+id;
+    const previous = p.getProperty(key);
+    if (previous) return resposta_({ok:previous.startsWith('sent:'),id});
+    if (saldo<to.length) return resposta_({error:'quota'});
+    const mail = {to:to.join(','),subject,body:text,name:'Ordens de Compra'};
+    if (pdf) mail.attachments=[Utilities.newBlob(Utilities.base64Decode(pdf.content),'application/pdf',pdf.filename)];
+    const props = p.getProperties();
+    for (const k of Object.keys(props))
+      if (k.startsWith('oc:') && Number(props[k].split(':')[1]) < Date.now()-86400000) p.deleteProperty(k);
+    p.setProperty(key,'pending:'+Date.now());
+    MailApp.sendEmail(mail);
+    p.setProperty(key,'sent:'+Date.now());
+    return resposta_({ok:true,id});
+  } finally {lock.releaseLock();}
+}

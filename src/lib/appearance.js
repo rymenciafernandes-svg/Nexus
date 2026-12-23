@@ -1,5 +1,5 @@
 export const themes = {
-  green: 'Verde Nexus (padrão)',
+  green: 'Verde HYDRA (padrão)',
   mono: 'Branco e preto',
   blue: 'Azul e preto',
   amber: 'Dourado e preto',

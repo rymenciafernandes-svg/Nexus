@@ -5,7 +5,7 @@ import {Writer,writerMarkup} from './os/Writer';
 import Sheets from './os/Sheets';
 import {exportCsv} from '../lib/officeSheets.mjs';
 import {blankFile,localDateInput,WIDGET_ID,defaultWidgets,workspace} from '../lib/workspace';
-export const officeApps=[['os-explorer','Nexus Explorer',Folder],['os-writer','Nexus Writer',FileText],['os-sheets','Nexus Sheets',Table],['os-notes','Nexus Notes',StickyNote],['os-calendar','Nexus Calendar',Calendar],['os-widgets','Nexus Widgets',LayoutDashboard]];
+export const officeApps=[['os-explorer','HYDRA Explorer',Folder],['os-writer','HYDRA Writer',FileText],['os-sheets','HYDRA Sheets',Table],['os-notes','HYDRA Notes',StickyNote],['os-calendar','HYDRA Calendar',Calendar],['os-widgets','HYDRA Widgets',LayoutDashboard]];
 function download(f){const sheet=f.type==='sheets',rich=f.type==='writer';const url=URL.createObjectURL(new Blob([sheet?exportCsv(f):rich?writerMarkup(f):[f.date,f.body].filter(Boolean).join('\n')],{type:sheet?'text/csv;charset=utf-8':rich?'text/html;charset=utf-8':'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=f.name+(sheet?'.csv':rich?'.html':'.txt');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 export default function NexusOffice({id}){
  const type=id.slice(3),store=useFiles(),[file,F]=useState(()=>blankFile(type)),[revision,R]=useState(0),[version,V]=useState(0),[msg,M]=useState(''),[busy,B]=useState(false),[conflict,C]=useState(false),[query,Q]=useState(''),[month,T]=useState(()=>localDateInput(Date.now()).slice(0,7)),[due,D]=useState([]);

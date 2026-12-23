@@ -1,12 +1,12 @@
 // Cole em um projeto privado do Apps Script da conta responsável.
-// Execute prepararNexus uma vez. Copie a chave nas propriedades do script.
+// Execute prepararHydra uma vez. Copie a chave nas propriedades do script.
 const REMETENTE = 'SUBSTITUA_PELO_EMAIL_DA_CONTA';
 function verificarConta_() {
   if (Session.getEffectiveUser().getEmail().toLowerCase() !== REMETENTE)
     throw Error('Entre na conta do Deivid para autorizar o envio.');
   return MailApp.getRemainingDailyQuota();
 }
-function prepararNexus() {
+function prepararHydra() {
   const saldo = verificarConta_();
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('OC_GAS_SECRET'))

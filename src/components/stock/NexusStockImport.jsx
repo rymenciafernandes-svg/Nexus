@@ -294,7 +294,7 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
     const rows = [['Código','Produto','Saldo XPERT','Contagem','Diferença'],...report.items.map(p => [p.code,p.name,p.quantity,counted[p.code] ?? '',counted[p.code] === undefined ? '' : Number(counted[p.code])-p.quantity])];
     const csv = '\uFEFF' + rows.map(row => row.map(escape).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    const a = document.createElement('a'); a.href=url; a.download='nexus-contagem.csv'; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href=url; a.download='hydra-contagem.csv'; a.click(); URL.revokeObjectURL(url);
   };
   const filePicker=<label className="block w-full rounded-lg border border-[var(--nx-control)] p-3">
     <span className="block font-medium">Selecionar relatório CSV</span>
@@ -325,8 +325,8 @@ export default function NexusStockImport({ companyId, userId, mode, resumeReques
           <input className="field mt-1" placeholder="Ex.: Gasolina ou Conveniência" maxLength={80} value={newGroupName} disabled={publishing} onChange={e=>setNewGroupName(e.target.value)}/>
         </label>}
       </div>
-      <p style={{fontSize:12,opacity:.8,marginTop:8}}>O Nexus identifica automaticamente as categorias presentes no CSV. Se o arquivo não trouxer essa informação, as categorias já salvas serão preservadas.</p>
-      {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Códigos de barras presentes no arquivo: {report.items.filter(x=>x.barcode).length} de {report.items.length}. Se o XPERT não os exportar, o Nexus não poderá preenchê-los automaticamente.</p>}
+      <p style={{fontSize:12,opacity:.8,marginTop:8}}>O HYDRA identifica automaticamente as categorias presentes no CSV. Se o arquivo não trouxer essa informação, as categorias já salvas serão preservadas.</p>
+      {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Códigos de barras presentes no arquivo: {report.items.filter(x=>x.barcode).length} de {report.items.length}. Se o XPERT não os exportar, o HYDRA não poderá preenchê-los automaticamente.</p>}
       {report&&<p style={{fontSize:12,opacity:.8,marginTop:8}}>Categorias identificadas no arquivo: {[...new Set(report.items.map(x=>x.category).filter(Boolean))].join(', ')||'Nenhuma — o arquivo não informa categorias.'}</p>}
       <button className="primary" style={{marginTop:12}} disabled={!report?.items.length||!targetGroup||publishing||(targetGroup==='new'&&newGroupName.trim().length<2)} onClick={publishReport}>{publishing?'Publicando...':targetGroup==='new'?'Criar setor e importar CSV':'Publicar CSV no setor'}</button>
       <div style={{marginTop:12}}>{groups.length?groups.map(g=><div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--nx-line)] py-3" key={g.id}><p>{g.name}: {g.report_name||'Sem relatório'} · {new Date(g.updated_at).toLocaleString('pt-BR')}</p><button type="button" className="secondary" disabled={publishing} onClick={()=>{setTargetGroup(g.id);setReport(null);setReportName('');reportPicker.current?.click()}}>Substituir CSV</button></div>):<p>Nenhum setor cadastrado.</p>}</div>

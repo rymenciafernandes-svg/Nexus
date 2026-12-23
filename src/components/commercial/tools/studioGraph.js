@@ -1,7 +1,7 @@
 export const NODE_TYPES = {
   radar: { title: 'Radar de Oportunidades', kicker: 'IDENTIFICAR', description: 'Detectar oportunidades', params: {target: '35'} },
   simulation: { title: 'Laboratório de Decisões', kicker: 'SIMULAR', description: 'Testar alternativas', params: {priceChange: '5', costChange: '0'} },
-  question: { title: 'Pergunte ao Nexus', kicker: 'CONSULTAR', description: 'Explorar os resultados', params: {question: 'below', target: '35'} },
+  question: { title: 'Pergunte ao HYDRA', kicker: 'CONSULTAR', description: 'Explorar os resultados', params: {question: 'below', target: '35'} },
   filter: { title: 'Condição comercial', kicker: 'FILTRAR', description: 'Selecionar produtos', params: {metric: 'stock', operator: 'gt', value: '0'} },
   report: { title: 'Resumo comercial', kicker: 'REGISTRAR', description: 'Registrar resultados', params: {} },
   alert: { title: 'Gerar alerta comercial', kicker: 'ALERTAR', description: 'Sinalizar itens no histórico', params: {minimum:'1'} },

@@ -37,7 +37,7 @@ export default function PriceIntelligence({ products = [], onClose, embedded = f
   const exportDiagnosis = async () => {
     if(!diagnosis) return;
     const lines = [
-      'Nexus - Diagnostico Comercial',
+      'HYDRA - Diagnostico Comercial',
       `Data: ${new Date().toLocaleDateString('pt-BR')}`,
       `Meta de margem bruta: ${desired.toFixed(2)}%`,
       `Produtos analisados: ${diagnosis.count}`,

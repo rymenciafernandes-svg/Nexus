@@ -1,11 +1,11 @@
 import React,{useEffect,useState} from 'react';
 import {Package,FileText,BarChart3,ArrowRight,ArrowLeft,Play,RotateCcw,CheckCircle2,ClipboardCheck,TrendingUp,ReceiptText} from 'lucide-react';
 const chapters=[
- {key:'intro',eyebrow:'BEM-VINDO AO NEXUS',title:'Uma plataforma. Todos os setores.',description:'Conheça como o NEXUS organiza o trabalho da sua empresa, em uma apresentação que você controla.',features:['Estoque','Faturamento','Comercial'],Icon:CheckCircle2},
+ {key:'intro',eyebrow:'BEM-VINDO AO HYDRA',title:'Uma plataforma. Todos os setores.',description:'Conheça como o HYDRA organiza o trabalho da sua empresa, em uma apresentação que você controla.',features:['Estoque','Faturamento','Comercial'],Icon:CheckCircle2},
  {key:'stock',eyebrow:'01 · ESTOQUE',title:'Mais controle no dia a dia.',description:'Organize as conferências de estoque e acesse as rotinas de produtos em um só lugar.',features:['Importação e contagem XPERT','Uniformes e validades','Relatórios e cartazes'],Icon:Package,route:'stock-overview'},
  {key:'billing',eyebrow:'02 · FATURAMENTO',title:'Documentos e prazos organizados.',description:'Prepare ordens de compra, acompanhe registros e gerencie as rotinas de faturamento.',features:['Ordens de compra','Registro de notas fiscais','Vencimento de clientes'],Icon:ReceiptText,route:'purchase-order'},
  {key:'commercial',eyebrow:'03 · COMERCIAL',title:'Informação para decidir melhor.',description:'Analise margens, simule preços e acompanhe a evolução comercial.',features:['Análise inteligente','Simulação de margem','Histórico de preços'],Icon:TrendingUp,route:'analysis'},
- {key:'finish',eyebrow:'NEXUS · GESTÃO INTEGRADA',title:'Pronto para explorar?',description:'Escolha um módulo e comece a utilizar as ferramentas disponíveis para sua empresa.',features:['Estoque','Faturamento','Comercial'],Icon:ClipboardCheck}
+ {key:'finish',eyebrow:'HYDRA · GESTÃO INTEGRADA',title:'Pronto para explorar?',description:'Escolha um módulo e comece a utilizar as ferramentas disponíveis para sua empresa.',features:['Estoque','Faturamento','Comercial'],Icon:ClipboardCheck}
 ];
 export default function NexusInteractiveTour({onNavigate}){
  const [open,setOpen]=useState(false),[step,setStep]=useState(0),[anim,setAnim]=useState(false);
@@ -14,7 +14,7 @@ export default function NexusInteractiveTour({onNavigate}){
  const go=(n)=>setStep(Math.max(0,Math.min(chapters.length-1,n)));
  return <section className="panel overflow-hidden">
   <div className="flex flex-wrap items-center justify-between gap-3">
-   <div><div className="text-xs font-semibold tracking-widest text-nexus-400">APRESENTAÇÃO INTERATIVA</div><h2 className="mt-2 text-lg font-bold">Conheça o NEXUS</h2><p className="small mt-1">Explore cada área no seu ritmo, sem precisar assistir a um vídeo.</p></div>
+   <div><div className="text-xs font-semibold tracking-widest text-nexus-400">APRESENTAÇÃO INTERATIVA</div><h2 className="mt-2 text-lg font-bold">Conheça o HYDRA</h2><p className="small mt-1">Explore cada área no seu ritmo, sem precisar assistir a um vídeo.</p></div>
    <button type="button" className="primary inline-flex items-center gap-2" onClick={()=>{setOpen(v=>!v);if(!open)setStep(0)}}>{open?'Fechar apresentação':<><Play size={16}/>Explorar plataforma</>}</button>
   </div>
   {open&&<div className="mt-5 overflow-hidden rounded-2xl border border-[var(--nx-outline)] bg-[var(--nx-depth)]">
@@ -28,7 +28,7 @@ export default function NexusInteractiveTour({onNavigate}){
      {step===4&&<button type="button" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-nexus-500 px-4 py-2.5 text-sm font-bold text-[var(--nx-depth)]" onClick={()=>{setOpen(false);setStep(0)}}>Concluir apresentação <CheckCircle2 size={17}/></button>}
     </div>
     <div className="rounded-2xl border border-[var(--nx-outline)] bg-[var(--nx-panel)] p-5 shadow-2xl transition-all duration-500 sm:p-7" style={{opacity:anim?1:0,transform:anim?'scale(1)':'scale(.97)'}}>
-     <div className="mb-5 flex items-center justify-between"><div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--nx-selected)] text-nexus-300"><Icon size={26}/></div><span className="text-xs font-bold tracking-widest text-[var(--nx-light)]">NEXUS / {String(step+1).padStart(2,'0')}</span></div>
+     <div className="mb-5 flex items-center justify-between"><div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--nx-selected)] text-nexus-300"><Icon size={26}/></div><span className="text-xs font-bold tracking-widest text-[var(--nx-light)]">HYDRA / {String(step+1).padStart(2,'0')}</span></div>
      <p className="mb-4 text-sm font-semibold text-white">O que você encontra aqui</p>
      <div className="space-y-3">{chapter.features.map((feature,i)=><div key={feature} className="flex items-center gap-3 rounded-xl border border-[var(--nx-outline)] bg-[var(--nx-hover)] p-3 text-sm text-[var(--nx-ink)]" style={{transition:'transform .4s,opacity .4s',transitionDelay:`${i*70}ms`,transform:anim?'translateX(0)':'translateX(12px)',opacity:anim?1:0}}><CheckCircle2 size={18} className="shrink-0 text-nexus-400"/>{feature}</div>)}</div>
     </div>

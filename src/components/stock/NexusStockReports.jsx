@@ -48,7 +48,7 @@ export default function NexusStockReports({companyId}){
     const quote=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
     const rows=[['Código','Produto','Código de barras','Saldo XPERT','Contagem','Diferença','Situação'],...visible.map(x=>[x.code,x.name,x.barcode||'',x.expected_quantity,x.counted_quantity??'',x.counted_quantity===null?'':Number(x.counted_quantity)-Number(x.expected_quantity),x.counted_quantity===null?'Pendente':Number(x.counted_quantity)===Number(x.expected_quantity)?'Conferido':'Divergente'])];
     const blob=new Blob(['\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
-    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='nexus-relatorio-contagem.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='hydra-relatorio-contagem.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   return <section className="space-y-5">
     <div className="panel"><h2 className="text-xl font-semibold">Relatórios de Estoque</h2><p className="small mt-2">Consulte conferências XPERT salvas no Supabase, visualize divergências e exporte os resultados. Nenhum saldo oficial é alterado.</p></div>

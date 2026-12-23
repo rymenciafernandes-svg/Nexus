@@ -92,7 +92,7 @@ export default function NexusCommercial({companyId,companyRole,account,view='ana
   const rows=[['Código','Produto','Categoria','Custo','Preço de Venda','Quantidade','Lucro Unitário','Margem (%)','Markup (%)'],...filtered.map(p=>[p.code,p.name,p.category,p.cost,p.price,p.stock,(Number(p.price)-Number(p.cost)).toFixed(2),margin(Number(p.price),Number(p.cost)).toFixed(2),markup(Number(p.price),Number(p.cost)).toFixed(2)])];
   const csv='\uFEFF'+rows.map(row=>row.map(escape).join(';')).join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
-  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='nexus-analise-comercial.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='hydra-analise-comercial.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
  const [group,setGroup]=useState(''),[status,setStatus]=useState(''),[period,setPeriod]=useState('30'),[hist,setHist]=useState('')
  const admin=['owner','admin'].includes(companyRole)
