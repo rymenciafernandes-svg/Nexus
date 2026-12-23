@@ -13,3 +13,7 @@ try{
  for(const p of new Set(data.items.map(i=>i.product))){const a=data.items.filter(i=>i.product===p);console.log("Cobertura produto",p,a.length,new Set(a.map(i=>i.uf)).size,a[0].date)}
  fs.writeFileSync('public/stations-latest.json',JSON.stringify(data))
 }catch(e){console.warn('Revendas ANP indisponíveis',e.message)}
+import {cities,history} from '../src/lib/cityPrices.mjs'
+await Promise.all([['fuel-cities',cities],['fuel-history',history]].map(async ([name,load])=>{
+ try{fs.writeFileSync('public/'+name+'.json',JSON.stringify(await load()))}catch(e){console.warn('Municipios falha',name,e.message)}
+}))
