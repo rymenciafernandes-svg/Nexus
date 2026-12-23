@@ -55,9 +55,12 @@ test('PDF de OC tem limite de tamanho e assinatura validada',()=>{
  assert.match(api,/5\*1024\*1024/);
  assert.match(api,/%PDF-/);
 });
-test('Faturamento e OC ficam em seção própria',()=>{
+test('Envio de OC fica pendente nas configurações e o gerador continua disponível',()=>{
  assert.match(home,/label:'FATURAMENTO'/);
- assert.match(home,/\['oc-dispatch','Envio de Ordens de Compra'/);
+ assert.doesNotMatch(home,/oc-dispatch|NexusOCDispatch/);
+ assert.match(home,/active==='settings'.*Envio de Ordens de Compra.*Pendente/);
+ assert.match(home,/purchase-order/);
+ assert.match(read('src/pages/api/oc-send.js'),/const envioAtivo=false/);
 });
 test('Barras invisíveis preservam rolagem independente',()=>{
  assert.match(home,/nexus-scroll-area/);

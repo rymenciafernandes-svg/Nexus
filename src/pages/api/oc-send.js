@@ -4,6 +4,8 @@ export const config={api:{bodyParser:{sizeLimit:'8mb'}}};
 const validEmail=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
 export default async function handler(req,res){
  if(req.method!=='POST')return res.status(405).json({error:'Método não permitido'});
+ const envioAtivo=false;
+ if(!envioAtivo)return res.status(503).json({error:'Envio de ordens de compra pendente de ativação.'});
  const {NEXT_PUBLIC_SUPABASE_URL:url,NEXT_PUBLIC_SUPABASE_ANON_KEY:anon,RESEND_API_KEY:apiKey,OC_FROM_EMAIL:from,SUPABASE_SERVICE_ROLE_KEY:serviceKey}=process.env;
  let gas;try{gas=googleSettings(process.env)}catch(e){return res.status(503).json({error:e.message})}
  if(!url||!anon||!serviceKey||(!gas&&(!apiKey||!validEmail(from))))return res.status(503).json({error:'Configure RESEND_API_KEY, OC_FROM_EMAIL e SUPABASE_SERVICE_ROLE_KEY na Vercel.'});
