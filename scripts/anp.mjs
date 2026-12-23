@@ -9,6 +9,7 @@ try{
 }catch(e){console.warn('HYDRA marcas indisponíveis',e.message,e.cause?.message)}
 import {collectStations} from '../src/lib/anp.mjs'
 try{
- const data=await collectStations(true)
+ const data=await collectStations()
+ for(const p of new Set(data.items.map(i=>i.product))){const a=data.items.filter(i=>i.product===p);console.log("Cobertura produto",p,a.length,new Set(a.map(i=>i.uf)).size,a[0].date)}
  fs.writeFileSync('public/stations-latest.json',JSON.stringify(data))
 }catch(e){console.warn('Revendas ANP indisponíveis',e.message)}

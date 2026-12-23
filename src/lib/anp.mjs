@@ -21,7 +21,7 @@ export function parse(bytes,debug=false,stations=false){
  const find=re=>Object.keys(cells).find(k=>re.test(norm(cells[k])))
  if(find(/^MUNICIPIO/)&&find(/PRODUTO/)){
  if(stations){
- columns=[find(/^(ESTADO|UF)\b/),find(/^MUNICIPIO/),find(/PRODUTO/),find(/PRECO.*VENDA|VALOR.*VENDA|PRECO.*REVENDA/),find(/BANDEIRA/),find(/RAZAO SOCIAL|^REVENDA$/),find(/ENDERECO|LOGRADOURO/),find(/DATA.*COLETA/)]
+ columns=[find(/^(ESTADO|UF)\b/),find(/^MUNICIPIO/),find(/PRODUTO/),find(/PRECO.*VENDA|VALOR.*VENDA|PRECO.*REVENDA/),find(/BANDEIRA/),find(/RAZAO|^REVENDA$/),find(/ENDERECO|LOGRADOURO/),find(/DATA.*COLETA/),find(/FANTASIA/),find(/^NUMERO$/)]
  continue
  }
  columns=[find(/^(ESTADO|UF)\b/),find(/^MUNICIPIO/),find(/PRODUTO/),find(/PRECO MEDIO.*REVENDA|PRECO MEDIO.*VENDA|PRECO MEDIO/),find(/POSTOS|REVENDEDORES/),find(/PRECO MINIMO/),find(/PRECO MAXIMO/)]
@@ -32,7 +32,8 @@ export function parse(bytes,debug=false,stations=false){
  const price=number(avg)
  if(!uf[norm(state)]||!city||!product||/GLP|P13/.test(norm(product))||!(price>0&&price<100))continue
  if(stations){
- const [, , , ,flag,station,address,day]=columns.map(k=>cells[k])
+ const [, , , ,flag,legal,street,day,name,no]=columns.map(k=>cells[k])
+ const station=name||legal,address=[street,no].filter(Boolean).join(", ")
  if(!station||!/^GASOLINA/.test(norm(product)))continue
  const date=Number(day)>40000&&Number(day)<80000?new Date((Number(day)-25569)*86400000).toISOString().slice(0,10):String(day||'').split('/').reverse().join('-')
  items.push({uf:uf[norm(state)],city,product:norm(product),price,flag:norm(flag)||'SEM INFORMAÇÃO',station,address:address||'',date})
