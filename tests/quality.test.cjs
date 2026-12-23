@@ -321,6 +321,12 @@ test('Revisões de N e Q exigem duas leituras iguais por campo',async()=>{
  assert.equal(reviewNumbers(row,[a,null,b]).v[6],'')
  assert.equal(reviewNumbers(row,[a,null,b]).v[0],'5.000')
  assert.equal(reviewNumbers(row,[a,b,b]).v[6],b.nf)
+ assert.equal(reviewNumbers(row,[a,b,b,a]).v[6],'')
+ assert.equal(reviewNumbers(row,[a,b,b,a]).v[0],'5.000')
+ assert.equal(reviewNumbers(row,[a,b,b,b]).v[6],b.nf)
+ assert.equal(reviewNumbers(row,[null,a,null,a]).v[6],a.nf)
+ const other={...a,q:'7000'}
+ assert.equal(reviewNumbers(row,[a,a,other,other]).v[0],'')
  assert.deepEqual(reviewNumbers(row,[a,null,null]).suggested,[])
  assert.deepEqual(reviewNumbers(row,[{},a,a]).suggested,[6,0])
  assert.equal(row.v[6],'')

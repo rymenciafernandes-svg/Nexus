@@ -95,7 +95,7 @@ server.listen(0,'127.0.0.1',async()=>{
  input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))
  })
  await page.waitForFunction(()=>document.querySelectorAll('[data-field="6"]').length===2&& !document.querySelector('input[type=file]').disabled,null,{timeout:80000})
- if(!await page.evaluate(()=>window.reviewPasses.includes(1)&&window.reviewPasses.includes(2)))throw Error("Revisões ausentes")
+ if(!await page.evaluate(()=>window.reviewPasses.join(',')==='1,2,3'))throw Error("Revisões ausentes")
  const hand=await readFields()
  console.log('Manuscrito simulado',hand[6],hand[0])
  if(hand[6]!=='1771011'||hand[0]!=='1.000'||await page.getByText('Conferir manuscrito').count()!==2)throw Error('Falha nas sugestões de manuscritos')

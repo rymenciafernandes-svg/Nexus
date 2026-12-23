@@ -109,7 +109,7 @@ const qualityInk=(()=>{
  const rgba=c.getContext('2d').getImageData(0,0,w,h).data
  const data=new Uint8Array(w*h)
  for(let i=0;i<data.length;i++)data[i]=rgba[4*i]
- const readings=[136,138,140,142,144,146,148,150,152,154,156].map(t=>decode(data,w,h,t+[0,-9,9][pass]))
+ const readings=(pass===3?[125,129,133,137,141,145,149,153,157,161,165]:[136,138,140,142,144,146,148,150,152,154,156].map(t=>t+[0,-9,9][pass])).map(t=>decode(data,w,h,t))
  function vote(k,re){
  const vals=readings.map(v=>v[k]).filter(v=>v&&re.test(v))
  return vals.find(v=>vals.filter(x=>x===v).length>readings.length/2)||''
@@ -284,7 +284,7 @@ function scan(c,pass=0){
  const digits=after.filter(({l,r})=>digitRun(d,w,l,r,threshold))
  return {nf:read(before.slice(start)),q:read(digits)}
  }
- const votes=[12,14,16,18,20].map(t=>decodeBlue(t+[0,-3,3][pass]))
+ const votes=(pass===3?[8,10,11,13,15]:[12,14,16,18,20].map(t=>t+[0,-3,3][pass])).map(decodeBlue)
  function vote(key,pattern){
  const values=votes.map(o=>o[key]).filter(v=>v&&pattern.test(v))
  return values.find(v=>values.filter(x=>x===v).length>=4)||''
