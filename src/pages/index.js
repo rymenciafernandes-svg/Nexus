@@ -42,8 +42,8 @@ export default function Home(){
  const [forgot,setForgot]=useState(false);
  const [session,setSession]=useState(null),[loading,setLoading]=useState(true),[bootAnimating,setBootAnimating]=useState(false),[bootMinimumDone,setBootMinimumDone]=useState(false),[loginAnimating,setLoginAnimating]=useState(false),[companiesReady,setCompaniesReady]=useState(false),[introMinimumDone,setIntroMinimumDone]=useState(false),[authenticating,setAuthenticating]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[active,setActiveRaw]=useState('home'),[mobile,setMobile]=useState(false),[companies,setCompanies]=useState([]),[company,setCompany]=useState(''),[schedulesExpanded,setSchedulesExpanded]=useState(true);
  const office=company==='0a93b027-0fae-44b2-a984-a13424aaac9c';
- const enabled=id=>!office||['home','administration','settings'].includes(id);
- const sections=office?allSections.map(group=>({...group,items:group.items.filter(([id])=>enabled(id))})).filter(group=>group.items.length):allSections;
+ const enabled=id=>!!company&&!office||['home','administration','settings'].includes(id);
+ const sections=(!company||office)?allSections.map(group=>({...group,items:group.items.filter(([id])=>enabled(id))})).filter(group=>group.items.length):allSections;
  const [resumeRequest,setResumeRequest]=useState(0);
  const [tabs,setTabs]=useState(['home']),[split,setSplit]=useState(false);
  const setActive=id=>{if(!enabled(id))return;setTabs(old=>old.includes(id)?old:[...old,id]);setActiveRaw(id);if(['schedules','schedules-convenience'].includes(id))setSchedulesExpanded(true)};
