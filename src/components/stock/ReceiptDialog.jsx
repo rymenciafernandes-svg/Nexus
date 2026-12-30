@@ -17,7 +17,7 @@ function Items({items}){
  </tr>)}</tbody></table>
  <p style={{textAlign:'right',fontWeight:700}}>Total · {money(items.reduce((a,x)=>a+Math.round(x.cost*x.qty*100),0)/100)}</p></>
 }
-function Sign({items,done,cancel}){
+function Sign({items,done,cancel,bonus}){
  const canvas=useRef(),point=useRef(),length=useRef(0)
  const [signer,name]=useState(''),[busy,B]=useState(false),[error,E]=useState('')
  const kind=items[0].pickup_id?'reposição':'retirada'
@@ -39,7 +39,7 @@ function Sign({items,done,cancel}){
   if(signer.trim().length<2||length.current<45)return E('Informe o nome e assine no quadro branco.')
   B(true);E('')
   try{
-   const {data,error}=await supabase.rpc('hydra_sign_exchange',{p_items:items.map(({id,revision})=>({id,revision})),p_signer:signer.trim(),p_kind:kind,p_statement:terms[kind],p_signature:canvas.current.toDataURL('image/png')})
+   const {data,error}=await supabase.rpc(bonus?'hydra_confirm_bonus':'hydra_sign_exchange',{...(bonus||{p_kind:kind,p_items:items.map(({id,revision})=>({id,revision}))}),p_signer:signer.trim(),p_statement:terms[kind],p_signature:canvas.current.toDataURL('image/png')})
    if(error||!data)throw Error()
    done(data)
   }catch{E('Não foi possível confirmar. Confira a conexão e atualize a lista antes de tentar novamente.')}finally{B(false)}
@@ -100,6 +100,6 @@ export default function ReceiptDialog({dialog,companyId,close,done}){
  const ref=useRef()
  useEffect(()=>{const d=ref.current;d.showModal();return ()=>d.close()},[])
  return <dialog ref={ref} className="panel m-auto max-h-[92dvh] overflow-auto w-[min(94vw,680px)] text-[var(--nx-ink)] backdrop:bg-black/70" aria-label="Comprovante de troca" onCancel={e=>{e.preventDefault();if(dialog.id)close()}}>
- {dialog.id?<><button className="secondary mb-3" onClick={close}>Fechar</button><Receipt id={dialog.id} companyId={companyId}/></>:<Sign items={dialog.items} done={done} cancel={close}/>}
+ {dialog.id?<><button className="secondary mb-3" onClick={close}>Fechar</button><Receipt id={dialog.id} companyId={companyId}/></>:<Sign bonus={dialog.bonus} items={dialog.items} done={done} cancel={close}/>}
  </dialog>
 }
