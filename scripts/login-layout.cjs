@@ -3,14 +3,14 @@ module.exports=async function(page,babel){
  const fs=require('node:fs')
  const css=await require('postcss')([require('tailwindcss')()]).process(fs.readFileSync('src/styles/globals.css','utf8'),{from:'src/styles/globals.css'})
  const source=fs.readFileSync('src/pages/index.js','utf8')
- const login=source.split('if(recoveryMode||!session)return ')[1].split('const renderApp=')[0]
+ const login=source.split('if(recoveryMode||!session||authenticating)return ')[1].split('const renderApp=')[0]
  const pals=fs.readFileSync('src/components/LoginFriends.jsx','utf8').replace(/^import .*$/gm,'').replace('export default function','function')
  const code=babel.transformSync(pals+'\nfunction Login(){return '+login+'}',{configFile:false,babelrc:false,presets:[[require('next/dist/compiled/babel/preset-react'),{runtime:'classic'}]]}).code
  await page.setContent('<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="login"></div>')
  await page.addStyleTag({content:css.css})
  await page.addScriptTag({content:`(()=>{
  const {useState,useEffect,useRef}=React
- const Package=()=>null,LockKeyhole=Package,login=Package,email='',password='',error='',authenticating=false,forgot=false,recoveryMode=''
+ const Package=()=>null,LockKeyhole=Package,login=Package,email='',password='',error='',rejected=false,passwordField=null,authenticating=false,forgot=false,recoveryMode=''
  ${code}
  ReactDOM.createRoot(document.getElementById('login')).render(React.createElement(Login))
  })()`})
