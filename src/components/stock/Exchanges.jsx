@@ -1,3 +1,4 @@
+import ReceiptDialog from './ReceiptDialog'
 import {useState,useEffect,useRef} from 'react'
 import {supabase} from '../../lib/supabase'
 import {Camera,Plus,Printer,Trash2} from 'lucide-react'
@@ -13,7 +14,7 @@ const total=rows=>rows.reduce((a,x)=>a+Math.round(x.qty*x.cost*100)/100,0)
 const date=d=>d?.split('-').reverse().join('/')
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const blank=()=>({product:'',code:'',barcode:'',supplier:'',qty:1,cost:'',requested:today(),reason:'',notes:'',invoice:'',batch:'',expiry:'',status:'Pendente',resolution:'',recovered:0,origin:null})
-const columns='id,product,code,barcode,supplier,qty,cost,requested,reason,notes,invoice,batch,expiry,status,resolution,recovered,origin,has_photo,history,revision'
+const columns='id,product,code,barcode,supplier,qty,cost,requested,reason,notes,invoice,batch,expiry,status,resolution,recovered,origin,pickup_id,return_id,has_photo,history,revision'
 async function pages(table,fields,id){
  const out=[]
  for(let i=0;;i+=500){
@@ -47,10 +48,13 @@ function printList(rows,supplier,company){
  win.document.write('<!doctype html><meta charset="utf-8"><title>Relação de trocas</title><style>@page{size:A4 landscape;margin:14mm}body{font:13px Arial}table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:7px;text-align:left;overflow-wrap:anywhere}tr,footer{break-inside:avoid}footer{display:flex;justify-content:space-around;padding-top:70px}span{border-top:1px solid;width:35%;text-align:center;padding:8px}</style><h2>'+esc(company)+' · Relação de trocas</h2><p>'+esc(supplier)+' · '+date(today())+'</p><table><thead><tr>'+['Solicitação','Código / Produto','Lote','NF','Qtd.','Motivo','Situação','Custo unit.','Total'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+[date(x.requested),x.code+' '+x.product,x.batch,x.invoice,x.qty,x.reason,x.status,money(x.cost),money(x.qty*x.cost)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table><h3>Valor total dos produtos · '+money(total(rows))+'</h3><footer><span>Vendedor</span><span>Responsável pelo posto</span></footer>')
  win.document.close();win.focus();win.print();return true
 }
-export default function Exchanges({companyId,companyName,seed,consume,visible}){
+export default function Exchanges({companyId,companyName,seed,consume,visible,receiptId,onRead}){
  const [list,setList]=useState([]),[items,setItems]=useState([]),[costs,setCosts]=useState([])
  const [form,F]=useState(null),[search,Q]=useState(''),[supplier,S]=useState(''),[filter,T]=useState('Abertas'),[term,U]=useState('')
  const [busy,B]=useState(false),[error,E]=useState(''),[camera,C]=useState(false),[ready,R]=useState(false),[photo,P]=useState(undefined),[warning,W]=useState('')
+ const [selected,select]=useState([]),[dialog,show]=useState(null)
+ useEffect(()=>{if(receiptId&&visible){show({id:receiptId});onRead()}},[receiptId,visible])
+ useEffect(()=>select([]),[supplier,filter,term,form?.id])
  const seq=useRef(0),editor=useRef(null)
  async function load(){
   const n=++seq.current
@@ -111,7 +115,7 @@ export default function Exchanges({companyId,companyName,seed,consume,visible}){
   if(busy||remove&&!confirm('Excluir a troca de '+x.product+' e seu histórico?'))return
   B(true);E('')
   try{
-   const {id,history,revision,has_photo,...fields}=x
+   const {id,history,revision,has_photo,pickup_id,return_id,...fields}=x
    const payload={...fields,supplier:x.supplier.trim(),company_id:companyId,expiry:x.expiry||null,resolution:x.status==='Concluída'?x.resolution:null,recovered:x.status==='Concluída'?x.recovered:0}
    if(photo!==undefined)payload.photo=photo
    const db=supabase.from('hydra_exchanges')
@@ -123,17 +127,20 @@ export default function Exchanges({companyId,companyName,seed,consume,visible}){
   }finally{B(false)}
  }
  const rows=list.filter(x=>(!supplier||supplier===x.supplier)&&(filter==='Todas'||filter===x.status||filter==='Abertas'&&open(x)||filter==='Alertas'&&threshold(x))&&norm([x.product,x.code,x.barcode,x.invoice,x.supplier].join(' ')).includes(norm(term)))
- const field=(key,label,type='text',props={})=><label className="text-sm">{label}<input className="field w-full mt-1" type={type} value={form[key]??''} onChange={e=>F({...form,[key]:e.target.value})} {...props}/></label>
+ const chosen=rows.filter(x=>selected.includes(x.id)&&open(x))
+ const eligible=x=>!chosen.length||(x.supplier===chosen[0].supplier&&!!x.pickup_id===!!chosen[0].pickup_id)
+ const field=(key,label,type='text',props={})=><label className="text-sm">{label}<input className="field w-full mt-1" disabled={!!form.pickup_id&&(key!=='recovered'||!!form.return_id)} type={type} value={form[key]??''} onChange={e=>F({...form,[key]:e.target.value})} {...props}/></label>
  const pending=list.filter(open)
  return <section className="space-y-4">
  <div className="flex flex-wrap gap-3 justify-between items-center"><h2 className="font-bold text-xl">Controle de Trocas</h2><button className="primary flex items-center gap-2" disabled={!!form||busy} onClick={()=>begin(blank())}><Plus size={17}/>Nova troca</button></div>
+ {dialog&&<ReceiptDialog dialog={dialog} companyId={companyId} close={()=>show(null)} done={id=>{select([]);show({id});load();window.dispatchEvent(new Event("hydra-exchanges"))}}/>}
  {warning&&<p role="alert">{warning} <button className="underline" onClick={load}>Tentar novamente</button></p>}
  {ready&&<div className="grid grid-cols-2 xl:grid-cols-5 gap-3">{[['Pendentes',list.filter(x=>x.status==='Pendente').length],['Aguardando fornecedor',pending.filter(x=>x.status!=='Pendente').length],['Concluídas',list.filter(x=>x.status==='Concluída').length],['Recusadas',list.filter(x=>x.status==='Recusada').length],['Valor em aberto',money(total(pending))]].map(([title,v])=><div className="panel" key={title}><p className="small">{title}</p><strong className="text-xl">{v}</strong></div>)}</div>}
  {pending.some(threshold)&&<button className="text-amber-400 underline text-left" onClick={()=>{T('Alertas');S('');U('')}}>Aguardando resolução · {[7,15,30].map(n=>pending.filter(x=>threshold(x)===n).length+' com '+n+'+ dias').join(' · ')}</button>}
  {error&&!form&&<p role="alert">{error}</p>}
  {form&&<form ref={editor} className="panel scroll-mt-28 space-y-4" onSubmit={e=>{e.preventDefault();mutate(form)}}>
  <h3 className="font-semibold">{form.id?'Editar troca':'Nova troca'}</h3>
- {!form.origin&&<><div className="flex flex-wrap gap-2"><input className="field flex-1 min-w-0" placeholder="Buscar nome, código ou EAN" aria-label="Buscar produto" value={search} onChange={e=>Q(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(search.trim())scan(search.trim())}}}/><button type="button" className="secondary flex items-center gap-2" onClick={()=>C(!camera)}><Camera size={17}/>Ler código</button></div>
+ {!form.origin&&!form.pickup_id&&<><div className="flex flex-wrap gap-2"><input className="field flex-1 min-w-0" placeholder="Buscar nome, código ou EAN" aria-label="Buscar produto" value={search} onChange={e=>Q(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(search.trim())scan(search.trim())}}}/><button type="button" className="secondary flex items-center gap-2" onClick={()=>C(!camera)}><Camera size={17}/>Ler código</button></div>
  {camera&&visible&&<Scanner found={scan} close={()=>C(false)}/>}
  {search&&<div className="max-h-52 overflow-auto">{matches.map(x=><button type="button" key={x.id} className="block text-left w-full p-2 hover:bg-[var(--nx-field)]" onClick={()=>{F({...form,...product(x)});Q('');E('')}}>{x.code} · {x.name} · {x.barcode}</button>)}{!matches.length&&'Sem correspondência. Preencha os campos abaixo.'}</div>}</>}
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -147,8 +154,8 @@ export default function Exchanges({companyId,companyName,seed,consume,visible}){
  {field('invoice','Nota fiscal')}{field('batch','Lote')}{field('expiry','Vencimento','date')}
  {field('reason','Motivo','text',{required:true,list:'exchange-reasons'})}
  <datalist id="exchange-reasons">{['Avaria','Vencido','Próximo ao vencimento','Defeito','Entrega incorreta'].map(x=><option key={x}>{x}</option>)}</datalist>
- <label className="text-sm">Situação<select className="field mt-1 w-full" value={form.status} onChange={e=>F({...form,status:e.target.value})}>{statuses.map(x=><option key={x}>{x}</option>)}</select></label>
- {form.status==='Concluída'&&<><label className="text-sm">Forma de recuperação<select className="field mt-1 w-full" required value={form.resolution||''} onChange={e=>F({...form,resolution:e.target.value,recovered:form.recovered||Number((form.qty*form.cost).toFixed(2))})}><option value="">Selecione</option>{solutions.map(x=><option key={x}>{x}</option>)}</select></label>{field('recovered','Valor recuperado (R$)','number',{min:0,step:.01,required:true})}</>}
+ <label className="text-sm">Situação<select className="field mt-1 w-full" disabled={!!form.return_id} value={form.status} onChange={e=>F({...form,status:e.target.value})}>{statuses.filter((x,i)=>!form.pickup_id||i>=2).map(x=><option key={x}>{x}</option>)}</select></label>
+ {form.status==='Concluída'&&<><label className="text-sm">Forma de recuperação<select className="field mt-1 w-full" disabled={!!form.return_id} required value={form.resolution||''} onChange={e=>F({...form,resolution:e.target.value,recovered:form.recovered||Number((form.qty*form.cost).toFixed(2))})}><option value="">Selecione</option>{solutions.map(x=><option key={x}>{x}</option>)}</select></label>{field('recovered','Valor recuperado (R$)','number',{min:0,step:.01,required:true})}</>}
  </div>
  <label className="block text-sm">Observações<textarea className="field mt-1 w-full" value={form.notes||''} onChange={e=>F({...form,notes:e.target.value})}/></label>
  <label className="block text-sm">Foto do produto<input className="field w-full mt-1" type="file" accept="image/*" disabled={busy} onChange={e=>image(e.target.files[0])}/></label>
@@ -167,13 +174,16 @@ export default function Exchanges({companyId,companyName,seed,consume,visible}){
  </div>
  <p className="small">Selecione um fornecedor para imprimir as trocas filtradas. Na impressão, escolha Salvar como PDF.</p>
  <p>{rows.length} registros · Total {money(total(rows))} · Recuperado {money(rows.reduce((n,x)=>n+Number(x.recovered),0))}</p>
+ {!form&&chosen.length>0&&<div className="flex gap-2 flex-wrap items-center"><button className="primary" disabled={busy||!chosen.every(eligible)||chosen.length>100} onClick={()=>show({items:chosen})}>Registrar {chosen[0].pickup_id?'reposição':'retirada'} · {chosen.length} itens · {chosen[0].supplier}</button><button className="secondary" onClick={()=>select([])}>Limpar seleção</button>{chosen.length>100&&<span>Limite de 100 por comprovante.</span>}</div>}
  {rows.map(x=><article className="border-t border-[var(--nx-line)] py-4 space-y-2" key={x.id}>
+ {!form&&open(x)&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" disabled={!eligible(x)} checked={selected.includes(x.id)} onChange={e=>select(e.target.checked?[...selected,x.id]:selected.filter(id=>id!==x.id))}/>Selecionar para {x.pickup_id?'reposição':'retirada'}</label>}
  <div className="flex justify-between flex-wrap gap-2"><strong>{x.code} {x.product}</strong><span className={threshold(x)?'text-amber-400':'font-semibold'}>{x.status}{open(x)?' · '+age(x)+' dias':''}</span></div>
  <p>{x.supplier} · {x.qty} × {money(x.cost)} = {money(x.qty*x.cost)}</p>
  <p className="small">{date(x.requested)} · {x.reason} {x.invoice&&' · NF '+x.invoice} {x.batch&&' · Lote '+x.batch}</p>
  {x.resolution&&<p>{x.resolution} · {money(x.recovered)}</p>}
+ {x.pickup_id&&<div className="flex gap-2 flex-wrap"><button className="secondary" onClick={()=>show({id:x.pickup_id})}>Comprovante de retirada</button>{x.return_id&&<button className="secondary" onClick={()=>show({id:x.return_id})}>Comprovante de reposição</button>}</div>}
  <details><summary className="cursor-pointer">Histórico e observações</summary><p>{x.notes}</p>{x.history.map((h,i)=><p className="small" key={i}>{new Date(h.at).toLocaleString('pt-BR')} · {h.status} {h.resolution&&h.resolution+' · '+money(h.recovered)}</p>)}</details>
- <div className="flex flex-wrap gap-2"><button disabled={busy||!!form} className="secondary" onClick={()=>begin({...x})}>{x.has_photo?'Editar / Ver foto':'Editar situação e dados'}</button><button disabled={busy||!!form} className="secondary flex gap-2 items-center !text-red-400" onClick={()=>mutate(x,true)}><Trash2 size={15}/>Excluir</button></div>
+ <div className="flex flex-wrap gap-2"><button disabled={busy||!!form} className="secondary" onClick={()=>begin({...x})}>{x.has_photo?'Editar / Ver foto':'Editar situação e dados'}</button><button disabled={busy||!!form||!!x.pickup_id} title={x.pickup_id?"Retirada já assinada":""} className="secondary flex gap-2 items-center !text-red-400" onClick={()=>mutate(x,true)}><Trash2 size={15}/>Excluir</button></div>
  </article>)}
  {!rows.length&&<p>{ready?'Nenhuma troca nesta seleção.':'Carregando trocas…'}</p>}
  </div></section>
