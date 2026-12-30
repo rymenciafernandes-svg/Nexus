@@ -6,7 +6,7 @@ import ModuleSearch from '../components/ModuleSearch';
 import LoginFriends from '../components/LoginFriends';
 import PasswordRecovery from '../components/PasswordRecovery';
 import {applyAppearance,readAppearance} from '../lib/appearance';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import {Bell,LayoutDashboard,Package,Upload,ClipboardCheck,Shirt,CalendarClock,CalendarDays,FileText,BarChart3,Calculator,GitCompareArrows,History,Target,TrendingUp,Workflow,Settings,LogOut,Menu,LockKeyhole,UserRound,X,ChevronDown} from 'lucide-react';
 import {supabase,configured,recoveryMode} from '../lib/supabase';
 import NexusStockImport from '../components/stock/NexusStockImport';
@@ -80,7 +80,32 @@ export default function Home(){
  useEffect(()=>{if(recoveryMode||!session||!supabase){setGate(null);setCompanies([]);setCompany('');setCompaniesReady(false);return;}let cancelled=false;setCompaniesReady(false);(async()=>{const {data,error}=await supabase.rpc('hydra_locations');if(cancelled)return;if(error){setError('Não foi possível consultar empresas autorizadas: '+error.message);setCompaniesReady(true);return;}const list=(data||[]);setCompanies(list);setCompany(list.find(x=>x.active)?.id||list.find(x=>!x.locked)?.id||'');setCompaniesReady(true);})();return()=>{cancelled=true}},[session?.user?.id,recoveryMode]);
  const createCompany=async e=>{e.preventDefault();if(!supabase||!session||creatingCompany)return;setError('');setCompanyMessage('');const name=companyName.trim();if(name.length<2||name.length>120){setError('Informe um nome entre 2 e 120 caracteres.');return;}setCreatingCompany(true);try{const {data:newId,error:rpcError}=await supabase.rpc('hydra_create_location',{p_name:name,p_password:readNew(e.target)});if(rpcError)throw rpcError;const {data:rows,error:readError}=await supabase.rpc('hydra_locations');if(readError)throw readError;const list=(rows||[]);setCompanies(list);if(!list.some(x=>x.id===newId))throw new Error('Empresa criada, mas o vínculo ainda não apareceu. Atualize a página e confira as permissões.');e.target.reset();setCompany(newId);setCompanyName('');setCompanyMessage('Empresa criada e vinculada com sucesso!');setActive('home');}catch(err){setError(err.message||'Não foi possível criar a empresa.');}finally{setCreatingCompany(false)}};
  const companyForm=<form onSubmit={createCompany} className="panel max-w-xl space-y-3"><h2 className="font-semibold">Criar empresa</h2><p className="small">Crie uma empresa vinculada à sua conta. Você será o proprietário e poderá selecioná-la no topo do HYDRA.</p><label className="block text-sm">Nome da empresa<input className="field mt-1" value={companyName} onChange={e=>setCompanyName(e.target.value)} minLength={2} maxLength={120} required placeholder="Ex.: Minha Empresa"/></label><NewLocationPassword/><button type="submit" disabled={creatingCompany} className="primary disabled:opacity-50">{creatingCompany?'Criando...':'Criar empresa'}</button></form>;
- const login=async e=>{e.preventDefault();if(authenticating)return;setError('');setAuthenticating(true);setIntroMinimumDone(false);setLoginAnimating(true);try{const {error:loginError}=await supabase.auth.signInWithPassword({email,password});if(loginError){setError(loginError.message);setLoginAnimating(false);return;}}catch(err){setError(err?.message||'Não foi possível entrar.');setLoginAnimating(false)}finally{setAuthenticating(false)}};
+ const [rejected,setRejected]=useState(false)
+ const passwordField=useRef(null)
+ const clearLoginError=()=>{setRejected(false);setError('')}
+ const login=async e=>{
+  e.preventDefault()
+  if(authenticating)return
+  clearLoginError()
+  setAuthenticating(true)
+  try{
+   const {data,error:failure}=await supabase.auth.signInWithPassword({email,password})
+   if(failure)throw failure
+   if(!data?.session)throw new Error()
+   setIntroMinimumDone(false)
+   setLoginAnimating(true)
+   setPassword('')
+  }catch(err){
+   if(err?.code==='invalid_credentials'||/invalid login credentials/i.test(err?.message||'')){
+    setRejected(true)
+    setError('E-mail ou senha incorretos. Confira os dados e tente novamente.')
+    setPassword('')
+    requestAnimationFrame(()=>passwordField.current?.focus())
+   }else if(err?.status===429)setError('Muitas tentativas. Aguarde um pouco e tente novamente.')
+   else if(err?.code==='email_not_confirmed')setError('Confirme seu e-mail antes de entrar.')
+   else setError('Não foi possível verificar o acesso. Confira a conexão e tente novamente.')
+  }finally{setAuthenticating(false)}
+ };
  useEffect(()=>{if(!loginAnimating)return;const timer=setTimeout(()=>setIntroMinimumDone(true),3800);const fallback=setTimeout(()=>setLoginAnimating(false),10000);return()=>{clearTimeout(timer);clearTimeout(fallback)}},[loginAnimating]);
  useEffect(()=>{if(loginAnimating&&session&&companiesReady&&introMinimumDone)setLoginAnimating(false)},[loginAnimating,session,companiesReady,introMinimumDone]);
  useEffect(()=>{if(!bootAnimating)return;const timer=setTimeout(()=>setBootMinimumDone(true),2200);return()=>clearTimeout(timer)},[bootAnimating]);
@@ -91,7 +116,7 @@ export default function Home(){
  if(!configured)return <div className="min-h-screen flex items-center justify-center p-5"><div className="panel max-w-lg"><h1 className="text-3xl font-bold mb-3">HYDRA</h1><p>Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY no arquivo .env.local para conectar ao projeto Supabase do HYDRA.</p></div></div>;
  if(loading)return <div className="p-8">Carregando HYDRA...</div>;
  if(loginAnimating||bootAnimating)return <div className="nx-overlay fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[var(--nx-depth)]" role="status" aria-live="polite" aria-label="Entrando no HYDRA"><style jsx global>{`@keyframes nxN{0%{opacity:0;transform:scale(.65);filter:blur(12px)}25%{opacity:1;transform:scale(1.2);filter:blur(0)}55%,100%{transform:scale(1)}}@keyframes nxLetters{0%,20%{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-18px)}52%,100%{opacity:1;clip-path:inset(0 0 0 0);transform:translateX(0)}}@keyframes nxGlow{0%{opacity:0;transform:scale(.5)}55%{opacity:.7;transform:scale(1)}100%{opacity:.25;transform:scale(1.4)}}@keyframes nxExit{0%,90%{opacity:1}100%{opacity:0}}.nx-overlay{animation:none}.nx-n{animation:nxN 1.5s cubic-bezier(.16,1,.3,1) both}.nx-letters{display:inline-block;overflow:visible;white-space:nowrap;padding-right:.12em;animation:nxLetters 2.2s cubic-bezier(.2,.8,.2,1) both}.nx-glow{animation:nxGlow 3.8s ease-out both}@media(prefers-reduced-motion:reduce){.nx-overlay,.nx-n,.nx-letters,.nx-glow{animation:none!important}.nx-letters{clip-path:none!important}}`}</style>{loginAnimating&&session&&<LoginFriends celebrate/>}<div aria-hidden="true" className="nx-glow absolute h-72 w-72 rounded-full bg-nexus-500/20 blur-[90px]"/><div className="relative flex items-center text-[var(--nx-shine)] font-black tracking-[.12em] drop-shadow-[0_0_24px_rgb(var(--nx-accent-rgb)/.38)]" style={{fontSize:"clamp(56px,11vw,116px)"}}><span className="nx-n">H</span><span className="nx-letters">YDRA</span></div><span className="sr-only">Abrindo plataforma.</span></div>;
- if(recoveryMode||!session)return <div className="min-h-screen relative overflow-hidden bg-[var(--nx-canvas)] flex items-center justify-center px-3 py-4 sm:px-8">
+ if(recoveryMode||!session||authenticating)return <div className="min-h-screen relative overflow-hidden bg-[var(--nx-canvas)] flex items-center justify-center px-3 py-4 sm:px-8">
  <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{background:'radial-gradient(ellipse at 78% 15%,rgb(var(--nx-accent-rgb) / .14),transparent 44%),linear-gradient(135deg,var(--nx-depth) 0%,var(--nx-panel) 55%,var(--nx-canvas) 100%)'}}/>
  <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[.12]" style={{backgroundImage:'repeating-linear-gradient(120deg,transparent 0,transparent 75px,rgb(var(--nx-accent-rgb) / .18) 76px,transparent 77px)'}}/>
  <LoginFriends error={error}/>
@@ -106,12 +131,23 @@ export default function Home(){
   <div className="flex flex-col justify-center px-5 pb-6 pt-6 sm:p-7 lg:px-12 lg:py-8">
    {(forgot||recoveryMode)?<PasswordRecovery mode={recoveryMode||'request'} account={session?.user?.email} email={email} setEmail={setEmail} back={()=>{if(recoveryMode)window.location.replace('/');else setForgot(false)}}/>:<>
    <div className="mb-5"><div className="hidden md:inline-flex mb-3 h-10 w-10 items-center justify-center rounded-xl border border-[var(--nx-outline)] bg-[var(--nx-hover)] text-nexus-300"><LockKeyhole size={21}/></div><p className="text-xs font-semibold tracking-[.2em] uppercase text-[var(--nx-shine)]">Bem-vindo ao HYDRA</p><h2 className="mt-2 text-[24px] lg:text-[27px] font-extrabold tracking-tight text-white">Entre na sua conta</h2><p className="mt-2 text-sm text-[var(--nx-dim)]">Utilize seu e-mail e senha para continuar.</p></div>
-   <form onSubmit={login} className="space-y-3.5">
-    <label className="block text-sm font-medium text-[var(--nx-ink)]">E-mail<input className="field mt-2 w-full !rounded-xl !py-3" type="email" autoComplete="username" placeholder="seuemail@empresa.com" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-    <label className="block text-sm font-medium text-[var(--nx-ink)]">Senha<input className="field mt-2 w-full !rounded-xl !py-3" type="password" autoComplete="current-password" placeholder="Digite sua senha" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
-    <button type="button" disabled={authenticating} className="block ml-auto text-sm font-semibold text-[var(--nx-shine)] hover:underline" onClick={()=>{setPassword('');setError('');setForgot(true)}}>Esqueci minha senha</button>
-    {error&&<p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
-    <button type="submit" disabled={authenticating} className="primary w-full !rounded-xl !py-3 font-bold transition-all hover:brightness-110 disabled:opacity-60">{authenticating?'Verificando acesso...':'Entrar no HYDRA'}</button>
+   <style>{`
+    .hydra-login button[type=submit]:active{transform:scale(.98)}
+    .hydra-login[data-rejected=true] input.field{border-color:#fb7185;box-shadow:0 0 0 2px #fb718515}
+    .hydra-loader{display:inline-block;vertical-align:-.18em;width:1.1em;height:1.1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:.6em}
+    @media(prefers-reduced-motion:no-preference){
+     .hydra-loader{animation:hydraChecking .7s linear infinite}
+     .hydra-login[data-rejected=true]{animation:hydraReject .36s ease-out}
+    }
+    @keyframes hydraChecking{to{transform:rotate(360deg)}}
+    @keyframes hydraReject{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(4px)}}
+   `}</style>
+   <form onSubmit={login} data-rejected={rejected} className="hydra-login space-y-3.5">
+    <label className="block text-sm font-medium text-[var(--nx-ink)]">E-mail<input className="field mt-2 w-full !rounded-xl !py-3" type="email" readOnly={authenticating} aria-invalid={rejected} autoComplete="username" placeholder="seuemail@empresa.com" required value={email} onChange={e=>{clearLoginError();setEmail(e.target.value)}}/></label>
+    <label className="block text-sm font-medium text-[var(--nx-ink)]">Senha<input className="field mt-2 w-full !rounded-xl !py-3" type="password" ref={passwordField} readOnly={authenticating} aria-invalid={rejected} aria-describedby={error?'login-alert':undefined} autoComplete="current-password" placeholder="Digite sua senha" required value={password} onChange={e=>{clearLoginError();setPassword(e.target.value)}}/></label>
+    <button type="button" disabled={authenticating} className="block ml-auto text-sm font-semibold text-[var(--nx-shine)] hover:underline" onClick={()=>{setPassword('');clearLoginError();setForgot(true)}}>Esqueci minha senha</button>
+    {error&&<p id="login-alert" role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+    <button type="submit" disabled={authenticating} className="primary w-full !rounded-xl !py-3 font-bold transition-all hover:brightness-110 disabled:opacity-60"><span aria-live="polite">{authenticating?<><span aria-hidden="true" className="hydra-loader"/>Verificando acesso…</>:'Entrar no HYDRA'}</span></button>
    </form></> }
    <p className="mt-5 border-t border-[var(--nx-line)] pt-3 text-center text-xs text-[var(--nx-dim)]">Acesso exclusivo para usuários autorizados</p>
   </div>
