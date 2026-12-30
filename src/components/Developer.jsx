@@ -1,9 +1,10 @@
+import Monitor from './HydraSphere'
 import {useState,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
 
 const date=v=>v?new Date(v).toLocaleString('pt-BR'):'Sem registro'
 const labels={succeeded:'Sucesso',failed:'Falhou',running:'Executando',starting:'Iniciando'}
-export default function Developer(){
+export default function Developer({names}){
  const [data,set]=useState(null),[busy,wait]=useState(true),[revision,reload]=useState(0)
  const [tab,choose]=useState('Empresas')
  useEffect(()=>{
@@ -22,6 +23,7 @@ export default function Developer(){
   </div>
   {!busy&&!data&&<p role="alert">Painel indisponível. Verifique o acesso e tente novamente.</p>}
   {data&&<>
+   <Monitor companies={companies} users={users} jobs={jobs} names={names}/>
    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
     {[['Empresas',companies.length],['Usuários',users.length],['Automações ativas',jobs.filter(j=>j.active).length],['Banco de dados',data.size]].map(([name,value])=><div className="card p-4" key={name}><p className="small">{name}</p><strong className="text-xl">{value}</strong></div>)}
    </div>
