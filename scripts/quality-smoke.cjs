@@ -161,6 +161,7 @@ server.listen(0,'127.0.0.1',async()=>{
  }
  await require('./login-layout.cjs')(page,babel)
  await require('./recovery-smoke.cjs')(page,babel)
+ await require('./qr-check.cjs')(page)
  }catch(e){console.error('OCR failed',e.message);process.exitCode=1}
  finally{await browser?.close();server.close();fs.rmSync(base,{recursive:true,force:true})}
 })
