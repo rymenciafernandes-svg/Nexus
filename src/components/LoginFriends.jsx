@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 
-const friends=['Círculo curioso','Triângulo assustado','Quadrado rabugento']
+const friends=['Gato robô','Disco voador','Coelho piloto']
 const motions=['roll','jump','skid']
 const css=`
 .hf-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -70,29 +70,51 @@ export default function LoginFriends({error,celebrate=false}){
   const edge=n<4?room/2:(side?w:h)-room/2
   const hidden=focus==='password',sad=!!error&&!focus&&!running[i],startled=running[i]&&i===1
   const mood=celebrate?'yay':running[i]?motions[i]:sad?'oops':''
-  const y=i===1?55:45
+  const y=[54,47,63][i]
+  const metal='url(#friend-'+i+')'
   return <button type="button" key={name} aria-label={name+' · mudar de lugar'} disabled={celebrate} className={'hf-pal hf-'+mood}
    style={{width:size,height:size,left:(side?edge:w*t)-size/2,top:(side?h*t:edge)-size/2}}
    onClick={()=>escape(i)}>
    <svg viewBox="0 0 100 100" aria-hidden="true" style={{animationDelay:mood?'0s':-i*1.15+'s'}}>
-    <defs><linearGradient id={'friend-'+i} x2=".5" y2="1">
-     <stop stopColor={i===1?'#fff':'var(--nx-light)'}/><stop offset="1" stopColor={i===2?'var(--nx-hover)':'var(--nx-shine)'}/>
-    </linearGradient></defs>
-    <g fill={'url(#friend-'+i+')'} stroke="var(--nx-light)" strokeWidth="1.6">
-     {i===0?<circle cx="50" cy="50" r="42"/>:i===1?<path d="M42 13Q50 0 58 13L94 76Q100 89 85 89H15Q0 89 6 76Z"/>:<rect x="10" y="10" width="80" height="80" rx="17"/>}
-    </g>
-    <g transform={'translate(50 '+y+')'} stroke="#102722" strokeWidth="3.5" strokeLinecap="round" fill="none">
-     <g className="hf-blink" style={{animationDelay:-i*1.47+'s'}}>
-      {[-13,13].map(x=><g key={x} transform={'translate('+x+' 0)'}>
-       {celebrate||hidden?<path d={hidden?'M-6 0Q0 6 6 0':'M-6 1Q0 -8 6 1'}/>:<>
-        <ellipse rx={startled?12:10} ry={startled?15:12} fill="white" stroke="none"/>
-        <g className="hf-eyes"><circle r={startled?3:5.8} fill="#102722" stroke="none"/><circle cx="1" cy="-2" r="1.5" fill="white" stroke="none"/></g>
-       </>}
+    <defs>
+     <linearGradient id={'friend-'+i} x1=".25" y1="0" x2=".6" y2="1">
+      <stop stopColor="#fff"/><stop offset=".38" stopColor="var(--nx-light)"/>
+      <stop offset=".78" stopColor="#a6afbc"/><stop offset="1" stopColor="#56606e"/>
+     </linearGradient>
+     <linearGradient id={'glass-'+i} x2=".3" y2="1">
+      <stop stopColor="#465161"/><stop offset=".5" stopColor="#151920"/><stop offset="1" stopColor="#040609"/>
+     </linearGradient>
+    </defs>
+    <g fill={metal} stroke="#ffffffad" strokeWidth="1.2">
+     {i===0?<><path d="M12 43L10 15Q10 5 19 10L39 24Q50 22 61 24L81 10Q90 5 90 15L88 43C107 103 -7 103 12 43Z"/>
+      <path d="M17 17L30 27L18 33ZM83 17L70 27L82 33Z" fill="#303640"/>
+      <path d="M12 55L3 51M12 62L3 65M88 55L97 51M88 62L97 65" strokeWidth="3"/></>:i===1?<><path d="M50 10V24" strokeWidth="3"/><circle cx="50" cy="9" r="5" fill="var(--nx-shine)"/>
+      <ellipse cx="50" cy="69" rx="24" ry="14" fill="#393e49"/><ellipse cx="50" cy="82" rx="14" ry="3" fill="var(--nx-shine)"/>
+      <path d="M15 58C15 7 85 7 85 58L96 64Q100 69 91 72Q50 83 9 72Q0 69 4 64Z"/>
+      {[16,32,50,68,84].map(x=><circle key={x} cx={x} cy={70-Math.abs(x-50)*.12} r="2.6" fill="#121820"/>)}</>:<>
+      {[0,1].map(k=><g key={k} transform={k?'translate(100 0) scale(-1 1)':''}>
+       <rect x="22" y="3" width="18" height="46" rx="9" transform="rotate(-14 31 26)"/>
+       <path d="M27 12L32 32" stroke="#343945" strokeWidth="7" strokeLinecap="round"/>
+       <rect x="5" y="52" width="16" height="26" rx="7"/>
       </g>)}
+      <rect x="12" y="33" width="76" height="60" rx="25"/></>}
+    </g>
+    <g transform={'translate(50 '+y+')'} strokeLinecap="round">
+     <rect x={i===1?-29:-33} y="-21" width={i===1?58:66} height="38" rx="18" fill={'url(#glass-'+i+')'} stroke="#ffffff90"/>
+     <path d="M-21 -14Q-17 -17 -9 -17" stroke="#ffffff70" strokeWidth="2" fill="none"/>
+     <g className="hf-blink" style={{animationDelay:-i*1.47+'s'}}>
+      <g className="hf-eyes" fill="var(--nx-light)" stroke="var(--nx-light)">
+       {[-12,12].map(x=><g key={x} transform={'translate('+x+' -4)'}>
+        {hidden||celebrate||sad?<path d={celebrate?'M-5 1Q0 -7 5 1':sad?'M-4 0L4 0':'M-5 0Q0 5 5 0'} strokeWidth="3" fill="none"/>:
+         i===2?<path d="M-4 -3H4V1Q0 8 -4 1Z"/>:<ellipse rx={startled?6:3.4} ry={startled?8:6}/>}
+       </g>)}
+       {startled?<ellipse cy="7" rx="2" ry="3"/>:<path d={sad?'M-4 8Q0 3 4 8':i===0?'M-6 5Q-3 10 0 5Q3 10 6 5':i===2&&!celebrate?'M-3 6H3':'M-5 5Q0 11 5 5'} fill="none" strokeWidth="2.3"/>}
+      </g>
      </g>
-     {i===2&&!hidden&&!celebrate&&<path d="M-21 -13L-6 -8M6 -8L21 -13"/>}
-     {startled?<ellipse cy="20" rx="4" ry="5" fill="#102722"/>:<path d={celebrate?'M-10 16Q0 34 10 16Z':sad?'M-7 22Q0 13 7 22':i===2?'M-6 18H6':'M-6 17Q0 24 6 17'}/>}
-     {hidden&&[-1,1].map(d=><rect key={d} x={d*15-13} y="-10" width="26" height="23" rx="10" fill="var(--nx-light)" strokeWidth="1.5"/>)}
+     {hidden&&[-1,1].map(d=><g key={d} transform={'translate('+d*15+' -3) rotate('+d*14+')'}>
+      <rect x="-13" y="-11" width="26" height="24" rx="10" fill={metal} stroke="#fff"/>
+      <path d="M-4 -9V-3M4 -9V-3" stroke="#545e70" strokeWidth="2"/>
+     </g>)}
     </g>
    </svg>
   </button>
