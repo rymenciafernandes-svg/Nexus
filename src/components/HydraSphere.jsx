@@ -91,6 +91,15 @@ function Globe({nodes,selected,pick}){
     c.fillStyle=node.color;c.strokeStyle=node.color;c.shadowColor=node.color;c.shadowBlur=12
     c.beginPath();c.arc(0,0,on?6:4,0,tau);c.fill()
     c.beginPath();c.arc(0,0,on?12:8,0,tau);c.stroke()
+    if(on){
+     c.shadowBlur=0;c.globalAlpha=1;c.font='bold 12px sans-serif'
+     const title=node.name.length>25?node.name.slice(0,24)+'…':node.name
+     const width=c.measureText(title).width+18
+     const center=Math.max(-w/2+width/2+6,Math.min(w/2-width/2-6,x))-x
+     const top=y+cy<65?19:-42
+     c.fillStyle='#04101bf5';c.fillRect(center-width/2,top,width,23)
+     c.fillStyle=node.color;c.fillText(title,center,top+12)
+    }
     c.restore();hits.push({x:x+w/2,y:y+cy,id:node.id})
    })
    c.restore()
@@ -129,8 +138,8 @@ function Globe({nodes,selected,pick}){
  </div>
 }
 
-export default function Monitor({companies,jobs,users,names}){
- const [live,update]=useState(null),[mode,choose]=useState('Presença'),[selected,pick]=useState('')
+export default function Monitor({companies,jobs,users,names,live,update,go,snapshot,allowed,revision,company,save}){
+ const [search,find]=useState(''),[mode,choose]=useState('Presença'),[selected,pick]=useState('')
  useEffect(()=>{
   let mounted=true,busy=false
   async function read(){
@@ -139,29 +148,55 @@ export default function Monitor({companies,jobs,users,names}){
    try{const {data,error}=await supabase.rpc('hydra_live');if(mounted)update(error?null:data)}
    catch{if(mounted)update(null)}finally{busy=false}
   }
+  if(revision)supabase.rpc('hydra_console',{c:company,op:'read',p:{}}).then(r=>{if(mounted&&r.data)save(r.data)})
   read();const t=setInterval(read,10000)
   document.addEventListener('visibilitychange',read)
   return ()=>{mounted=false;clearInterval(t);document.removeEventListener('visibilitychange',read)}
- },[])
+ },[revision,company])
  const time=v=>v?new Date(v).toLocaleString('pt-BR'):'Sem registro'
+ const local=(live||[]).filter(u=>u.company===snapshot?.name)
+ const modules=Object.keys(names).filter(k=>allowed(k)&&!['home','settings','schedules-folder','developer'].includes(k))
+ const errors=new Map()
+ for(const e of snapshot?.events||[]){
+  if(e.action!=='Erro'||Date.now()-Date.parse(e.happened)>86400000)continue
+  const k=e.detail.module
+  if(!errors.has(k))errors.set(k,{n:0,last:e.happened,kind:e.detail.kind})
+  errors.get(k).n++
+ }
+ const bad=jobs.filter(j=>j.active&&j.status==='failed')
  const groups={
-  'Presença':(live||[]).map(u=>[u.email,names[u.module]||u.module,u.company+' · '+(u.engaged?'Interação recente':'Sem interação há 1 min')+' · '+time(u.seen),u.engaged?'#44efbc':'#fcc969']),
+  'Alertas':[
+   ...bad.map(j=>[j.name,'Última execução falhou','Automação geral · '+time(j.last),'#ff8080','Diagnóstico']),
+   ...Array.from(errors,([k,e])=>[names[k]||k,e.n+' erro(s) em 24 h · '+e.kind,snapshot.name+' · '+time(e.last),'#ffb467','Diagnóstico',k])
+  ],
+  'Módulos':modules.map(k=>{
+   const people=local.filter(u=>u.module===k)
+   const state=snapshot?.modules[k]||'on'
+   const status={on:'Disponível',off:'Oculto',maintenance:'Manutenção',preview:'Em teste'}[state]
+   return [names[k],(snapshot?status:'Carregando')+' · '+(live&&snapshot?people.length+' em uso recente':'Presença indisponível'),[snapshot?.name,...people.map(u=>u.email),errors.has(k)?errors.get(k).n+' erro(s) em 24 h':''].filter(Boolean).join(' · '),errors.has(k)?'#ff8080':state!=='on'?'#fcc969':people.length?'#44efbc':'#78a8bd','Módulos',k,people.length]
+  }).sort((a,b)=>b[6]-a[6]),
+
+  'Presença':(live||[]).map(u=>[u.email,names[u.module]||u.module,u.company+' · '+(u.engaged?'Interação recente':'Sem interação há 1 min')+' · '+time(u.seen),u.engaged?'#44efbc':'#fcc969',u.company===snapshot?.name&&modules.includes(u.module)?'Módulos':null,u.module]),
   'Empresas':companies.map(c=>[c.name,c.members+' vínculos','Criada em '+time(c.created)]),
   'Usuários':users.map(u=>[u.email,u.companies,'Último login · '+time(u.last)]),
-  'Automações':jobs.map(j=>[j.name,j.active?({succeeded:'Sucesso',running:'Executando',failed:'Falha'}[j.status]||j.status||'Sem registro'):'Pausada',time(j.last),j.status==='failed'?'#ff8080':'#86dfff'])
+  'Automações':jobs.map(j=>[j.name,j.active?({succeeded:'Sucesso',running:'Executando',failed:'Falha'}[j.status]||j.status||'Sem registro'):'Pausada',time(j.last),!j.active?'#8793a0':j.status==='failed'?'#ff8080':'#86dfff','Diagnóstico'])
  }
- const nodes=groups[mode].map(([name,sub,detail,color],i)=>({id:mode+name,name,sub,detail,color:color||'#88eaff'}))
+ const norm=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ const nodes=groups[mode].map(([name,sub,detail,color,tab,module],i)=>({id:mode+(module||'')+name+(mode==='Empresas'?i:''),name,sub,detail,tab,module,color:color||'#88eaff'})).filter(n=>norm([n.name,n.sub,n.detail].join(' ')).includes(norm(search.trim())))
  const current=nodes.find(n=>n.id===selected)||nodes[0]
  return <div style={{background:'#04101b',border:'1px solid #174152',borderRadius:18,overflow:'hidden',color:'#daeffa'}}>
-  <div className="flex flex-wrap gap-2 p-3">{Object.keys(groups).map(m=><button key={m} onClick={()=>{choose(m);pick('')}} className="rounded-lg px-3 py-2 text-sm" style={{background:mode===m?'#9af5ff':'#0b2130',color:mode===m?'#051319':'#ceeafa'}}>{m} · {m==='Presença'&&!live?'—':groups[m].length}</button>)}</div>
+  <div className="flex flex-wrap gap-2 p-3">{Object.keys(groups).map(m=><button key={m} onClick={()=>{choose(m);pick('');find('')}} className="rounded-lg px-3 py-2 text-sm" style={{background:mode===m?'#9af5ff':m==='Alertas'&&groups[m].length?'#702634':'#0b2130',color:mode===m?'#051319':'#ceeafa'}}>{m} · {m==='Presença'&&!live?'—':groups[m].length}</button>)}</div>
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))'}}>
    <Globe nodes={nodes} selected={current?.id} pick={pick}/>
    <div className="p-4 min-w-0">
-    <p className="text-xs tracking-widest text-cyan-300 mb-3">{mode.toUpperCase()}</p>
-    {current?<div aria-live="polite" className="break-words mb-4"><strong>{current.name}</strong><p style={{color:current.color}}>{current.sub}</p><p className="text-xs mt-2">{current.detail}</p></div>:<p>{live?'Nenhuma presença recente':'Sem sinal de presença'}</p>}
+    <div className="flex items-center gap-2 mb-3"><input type="search" value={search} onChange={e=>find(e.target.value)} className="min-w-0 w-full p-2 text-sm rounded-lg bg-slate-950 border border-cyan-900 text-white" aria-label={'Pesquisar em '+mode} placeholder={'Pesquisar em '+mode}/><span className="text-xs text-cyan-200">{nodes.length}/{groups[mode].length}</span></div>
+    {current?<div aria-live="polite" className="break-words mb-4"><strong>{current.name}</strong><p style={{color:current.color}}>{current.sub}</p><p className="text-xs mt-2">{current.detail}</p>
+    {current.tab&&<button className="mt-2 text-sm underline text-cyan-200" onClick={()=>go({tab:current.tab,module:current.module,name:current.name})}>{current.tab==='Módulos'?'Configurar módulo':'Abrir diagnóstico'}</button>}
+    </div>:<p>{search?'Nenhum resultado para a busca.':mode==='Alertas'?(snapshot?'Nenhuma falha encontrada no recorte.':'Consultando erros…'):mode==='Presença'&&!live?'Sem sinal de presença':'Nenhum registro recente.'}</p>}
     <div style={{maxHeight:'29vh',overflowY:'auto'}}>{nodes.map(n=><button key={n.id} onClick={()=>pick(n.id)} style={{borderLeft:'3px solid '+n.color,background:n===current?'#0c3143':'#081b28'}} className="block text-left w-full mb-2 p-3 rounded-lg text-sm break-words">{n.name}<span className="block text-xs text-cyan-200">{n.sub}</span></button>)}</div>
    </div>
   </div>
+  <p className="px-3 pt-3 text-xs text-cyan-100">Módulos e erros · {snapshot?.name||'Empresa ativa'} · Últimos 100 eventos, até 24 h. Automações gerais · Última execução. Atualização a cada minuto.</p>
   <p className="p-3 text-xs text-slate-300">Arraste para girar. Use a roda ou dois dedos para ampliar. Os números são visuais. Os pontos representam os registros da lista.</p>
   <p className="px-3 pb-3 text-xs text-slate-300">Presença atualizada a cada 10 s · Última janela em foco por conta nos últimos 45 s. Em tela dividida, aparece o módulo principal.</p>
  </div>
