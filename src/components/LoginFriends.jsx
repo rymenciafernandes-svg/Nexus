@@ -72,7 +72,7 @@ export default function LoginFriends({error,celebrate=false}){
   const mood=celebrate?'yay':running[i]?motions[i]:sad?'oops':''
   const y=[54,47,63][i]
   const metal='url(#friend-'+i+')'
-  return <button type="button" key={name} aria-label={name+' · mudar de lugar'} disabled={celebrate} className={'hf-pal hf-'+mood}
+  return <button type="button" key={name+'-'+w+'-'+h+'-'+room} aria-label={name+' · mudar de lugar'} disabled={celebrate} className={'hf-pal hf-'+mood}
    style={{width:size,height:size,left:(side?edge:w*t)-size/2,top:(side?h*t:edge)-size/2}}
    onClick={()=>escape(i)}>
    <svg viewBox="0 0 100 100" aria-hidden="true" style={{animationDelay:mood?'0s':-i*1.15+'s'}}>
