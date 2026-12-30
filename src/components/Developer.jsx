@@ -1,10 +1,11 @@
+import Controls from './DeveloperControls'
 import Monitor from './HydraSphere'
 import {useState,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
 
 const date=v=>v?new Date(v).toLocaleString('pt-BR'):'Sem registro'
 const labels={succeeded:'Sucesso',failed:'Falhou',running:'Executando',starting:'Iniciando'}
-export default function Developer({names}){
+export default function Developer({names,company,companyForm,rename,allowed}){
  const [data,set]=useState(null),[busy,wait]=useState(true),[revision,reload]=useState(0)
  const [tab,choose]=useState('Empresas')
  useEffect(()=>{
@@ -27,6 +28,7 @@ export default function Developer({names}){
    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
     {[['Empresas',companies.length],['Usuários',users.length],['Automações ativas',jobs.filter(j=>j.active).length],['Banco de dados',data.size]].map(([name,value])=><div className="card p-4" key={name}><p className="small">{name}</p><strong className="text-xl">{value}</strong></div>)}
    </div>
+   <Controls company={company} companyForm={companyForm} rename={rename} names={names} allowed={allowed}/>
    {failures>0&&<button className="text-amber-400 text-left" onClick={()=>choose('Automações')}>Falhas na última execução de {failures} automação(ões) · Ver detalhes</button>}
    <div className="flex gap-2 flex-wrap">{['Empresas','Usuários','Automações'].map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'primary':'secondary'} onClick={()=>choose(t)}>{t}</button>)}</div>
    <div className="card p-4 divide-y divide-[var(--nx-line)]">
