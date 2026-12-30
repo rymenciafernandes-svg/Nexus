@@ -33,7 +33,7 @@ function FacetedBackdrop(){
   let w,h,step,points,faces,frame=0,last=0,x=0,y=0,tx=0,ty=0,depth=0,target=0
   function resize(){
    w=el.clientWidth;h=el.clientHeight
-   const scale=Math.min(2,window.devicePixelRatio||1)
+   const scale=Math.min(1.5,window.devicePixelRatio||1)
    el.width=Math.round(w*scale);el.height=Math.round(h*scale)
    ctx.setTransform(scale,0,0,scale,0,0)
    step=Math.max(60,Math.min(110,w/13))
@@ -85,7 +85,7 @@ function FacetedBackdrop(){
   function wake(){if(!frame)frame=requestAnimationFrame(tick)}
   function release(){target=0;if(depth||frame)wake()}
   function follow(e){
-   if(reduced.matches||el.parentElement.nextElementSibling?.contains(e.target))return release()
+   if(e.target.closest?.(".hf-pal")||reduced.matches||el.parentElement.nextElementSibling?.contains(e.target))return release()
    const rect=el.getBoundingClientRect()
    tx=e.clientX-rect.left;ty=e.clientY-rect.top
    if(!depth){x=tx;y=ty}
@@ -108,7 +108,7 @@ export default function LoginFriends({error,celebrate=false}){
    const w=el.clientWidth,h=el.clientHeight
    const side=celebrate?w>660:card.offsetLeft>=84
    const room=celebrate?100:side?card.offsetLeft:card.offsetTop
-   const size=Math.floor(Math.min(side?86:58,room*.68,(side?h:w)/5))
+   const size=Math.floor(Math.min(side?86:58,room*.64,(side?h:w)/5))
    setLayout(size<44?null:{w,h,side,room,size})
   }
   const observer=new ResizeObserver(measure)
