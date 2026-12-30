@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react'
 import {supabase} from '../../../lib/supabase'
 import {brl} from './commerce'
 
-const stores={'supernosso.com':'Supernosso','savegnago.com.br':'Savegnago','prezunic.com.br':'Prezunic','mercantilrodrigues.com.br':'Mercantil Rodrigues'}
+const stores={'gbarbosa.com.br':'GBarbosa','atacadao.com.br':'Atacadão','zaffari.com.br':'Zaffari','supermercadospaguemenos.com.br':'Pague Menos','mercantilatacado.com.br':'Mercantil Atacado','supernosso.com':'Supernosso','savegnago.com.br':'Savegnago','prezunic.com.br':'Prezunic','mercantilrodrigues.com.br':'Mercantil Rodrigues'}
 export default function WebPrices({companyId,product,ean}){
  const [data,set]=useState(),[status,msg]=useState(''),[busy,wait]=useState(false),[only,filter]=useState(false),[queued,queue]=useState(false)
  const id=product.id

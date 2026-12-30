@@ -11,7 +11,7 @@ export function evaluate(quotes,products,{region,uf,district,city,days,channel,a
   if(!Number.isFinite(age)||age<0||age>=days||!catalog.has(q.product_id)||!(+q.price>0))continue
   if(region&&!regions[region].split(' ').includes(q.uf)||uf&&q.uf!==uf||district&&norm(q.district)!==norm(district)||city&&norm(q.city)!==norm(city))continue
   const menu=norm(q.source).includes('cardapio')
-  if(channel&&(channel==='menu')!==menu)continue
+  if(channel==='regional'?!q.regional:channel&&(channel==='menu')!==menu)continue
   const key=JSON.stringify([q.product_id,q.uf,norm(q.city),norm(q.source)])
   if(!latest.has(key)||latest.get(key).observed<q.observed)latest.set(key,q)
  }

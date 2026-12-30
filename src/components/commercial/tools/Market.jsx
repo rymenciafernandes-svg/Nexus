@@ -48,7 +48,7 @@ export default function Market({companyId,products,view,admin}){
  const [auto,setAuto]=useState([]),[autoSearch,setAutoSearch]=useState(''),[autoError,setAutoError]=useState(false)
  const main=view==='market'
  const [mapMode,setMapMode]=useState(false)
- const [open,setOpen]=useState(main),[geo,setGeo]=useState([]),[quotes,setQuotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0)
+ const [open,setOpen]=useState(main),[geo,setGeo]=useState([]),[rawQuotes,setQuotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0)
  const [filter,set]=useState(empty),[query,search]=useState(''),[id,pick]=useState(''),[target,setTarget]=useState(30),[draft,edit]=useState({uf:'MS',city:'',district:'',source:'',price:'',observed:today()}),[pending,stage]=useState([])
  useEffect(()=>{if(!open)return;let live=true
  fetch('/api/commercial-geography').then(r=>r.json()).then(a=>{if(live&&Array.isArray(a))setGeo(a)}).catch(()=>{})
@@ -78,6 +78,19 @@ export default function Market({companyId,products,view,admin}){
     if(!live)return
     all.push(...data);if(data.length<500)break
    }
+   if(main&&companyId==='b98f52e6-6720-4c8e-8ff4-47b16f86aa27'){
+    const rows=[]
+    try{
+     for(let i=0;;i+=500){
+      const {data,error}=await supabase.rpc('hydra_regional_prices',{p_company:companyId}).order('product_id').order('source').range(i,i+499)
+      if(!live)return
+      if(error)throw error
+      rows.push(...data)
+      if(data.length<500)break
+     }
+     for(const r of rows)all.push({...r,id:'regional-'+r.product_id+r.source,regional:true})
+    }catch{if(live)setError('Preços por CEP indisponíveis. As outras fontes continuam disponíveis.')}
+   }
    if(live)setQuotes(all)
   }catch(e){if(live)setError(e.message)}finally{fetching=false;if(live)setBusy(false)}
  }
@@ -87,6 +100,11 @@ export default function Market({companyId,products,view,admin}){
  if(main)document.addEventListener('visibilitychange',refresh)
  return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
  },[open,revision,companyId,filter.days])
+ const quotes=useMemo(()=>{
+  const districts=new Map(geo.map(([uf,city,d])=>[uf+norm(city),d]))
+  return rawQuotes.map(q=>q.regional?{...q,district:districts.get(q.uf+norm(q.city))||''}:q)
+ },[rawQuotes,geo])
+ const online=quotes.filter(q=>q.regional)
  const offers=auto.filter(a=>norm(autoSearch).split(/\s+/).every(term=>norm(a.title).includes(term)))
  const states=filter.region?regions[filter.region].split(' '):Object.values(regions).join(' ').split(' ')
  const places=useMemo(()=>[...geo,...quotes.map(q=>[q.uf,q.city,q.district])],[geo,quotes])
@@ -166,6 +184,7 @@ export default function Market({companyId,products,view,admin}){
  {main&&<div className="space-y-3">
  <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">{[['all','Catálogo',products.length],['price','Com preço no recorte',covered.size],['linked','Com EAN',linked.length],['pending','Vincular EAN',missing.length]].map(([k,label,count])=><button type="button" key={k} aria-pressed={scope===k} className="p-3 text-left border rounded-xl bg-[var(--nx-field)]" style={{borderColor:scope===k?'var(--nx-shine)':'var(--nx-line)'}} onClick={()=>{setScope(k);pick('');search('')}}><div className="small">{label}</div><strong className="text-xl">{count}</strong></button>)}</div>
  <p className="small">{eligible.length} itens elegíveis · {linked.filter(x=>x.last_check).length} EANs consultados na loja. A consulta pode retornar sem oferta. Itens sem EAN ainda podem ter correspondência pelo nome e volume.</p>
+ {online.length>0&&<p className="small">Brasil · {new Set(online.map(q=>q.product_id)).size} produtos com {online.length} ofertas online em {new Set(online.map(q=>q.uf+q.city)).size} municípios. Última consulta com oferta em {new Date(Math.max(...online.map(q=>Date.parse(q.checked)))).toLocaleString('pt-BR')}. Preços sem frete para entrega ou retirada no CEP consultado. A disponibilidade pode mudar.</p>}
  {admin&&<details><summary className="cursor-pointer">Vincular códigos de barras em lote</summary>
  <p className="small my-2">Preencha o EAN como texto. Linhas em branco são ignoradas. O vínculo não altera custo, preço nem estoque.</p>
  <button className="secondary" type="button" onClick={()=>{
@@ -184,7 +203,7 @@ export default function Market({companyId,products,view,admin}){
  <input className="field" aria-label="Pesquisar produto" placeholder="Nome, código ou EAN" value={query} onChange={e=>{search(e.target.value);pick('')}}/>
  <select className="field" aria-label="Produto" value={product?.id||''} onChange={e=>pick(e.target.value)}><option value="">Selecione</option>{products.filter(match).sort((a,b)=>Number(covered.has(b.id))-Number(covered.has(a.id))).map(p=><option key={p.id} value={p.id}>{covered.has(p.id)?"● ":""}{p.code} · {p.name}</option>)}</select>
  <select className="field" aria-label="Período" value={filter.days} onChange={e=>set({...filter,days:Number(e.target.value)})}>{[7,30,90,365].map(n=><option key={n} value={n}>Últimos {n} dias</option>)}</select>
- <select className="field" aria-label="Canal" value={filter.channel} onChange={e=>set({...filter,channel:e.target.value})}><option value="">Todos os canais</option><option value="menu">Cardápios</option><option value="other">Outras fontes</option></select>
+ <select className="field" aria-label="Canal" value={filter.channel} onChange={e=>set({...filter,channel:e.target.value})}><option value="">Todos os canais</option><option value="regional">Online por CEP</option><option value="menu">Cardápios</option><option value="other">Outras fontes</option></select>
  </div>
  <p className="small">Brasil · {geo.length} municípios na base geográfica · {stats.length} produtos com preços no recorte. As cotações podem cobrir apenas parte das localidades. <button className="underline" onClick={()=>{set(empty);pick('');search('');setScope('all')}}>Limpar filtros</button></p>
  <div className="flex gap-2" role="group" aria-label="Visualização dos preços">{['Tabela','Mapa do Brasil'].map((name,i)=><button key={name} aria-pressed={mapMode===!!i} className={mapMode===!!i?'primary':'secondary'} onClick={()=>{if(product)pick(product.id);setMapMode(!!i)}}>{name}</button>)}</div>
@@ -212,7 +231,7 @@ export default function Market({companyId,products,view,admin}){
  })}</div>
  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Município','Comarca','Fonte','Consulta','Preço','HYDRA × fonte',''].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody>{current.rows.slice().sort((a,b)=>a.price-b.price).map(q=>{
  const url=q.source.match(/https?:\/\/\S+/i)?.[0]
- return <tr key={q.id} className="border-t border-[var(--nx-line)]">{[q.city+' / '+q.uf,q.district,url?<a className="underline" href={url} target="_blank" rel="noopener noreferrer">{q.source.replace(url,'').trim()||url}</a>:q.source,q.observed.split('-').reverse().join('/'),brl(q.price),+product.price>0?percent((product.price/q.price-1)*100):'—'].map((v,i)=><td key={i} className="p-2">{v}</td>)}<td>{admin&&!q.source.includes("cardápio automático")&&!q.source.startsWith("Open Prices")&&<button disabled={busy} onClick={()=>window.confirm('Excluir somente esta cotação externa?')&&save(q.id,true)}>Excluir</button>}</td></tr>
+ return <tr key={q.id} className="border-t border-[var(--nx-line)]">{[q.city+' / '+q.uf,q.district,url?<a className="underline" href={url} target="_blank" rel="noopener noreferrer">{q.source.replace(url,'').trim()||url}{q.regional&&<small className="block">{q.title}</small>}</a>:q.source,q.observed.split('-').reverse().join('/'),brl(q.price),+product.price>0?percent((product.price/q.price-1)*100):'—'].map((v,i)=><td key={i} className="p-2">{v}</td>)}<td>{admin&&!q.regional&&!q.source.includes("cardápio automático")&&!q.source.startsWith("Open Prices")&&<button disabled={busy} onClick={()=>window.confirm('Excluir somente esta cotação externa?')&&save(q.id,true)}>Excluir</button>}</td></tr>
  })}</tbody></table></div>
  </article>:<p>Sem cotação para este produto nos filtros selecionados. Nenhum preço foi estimado.</p>}
  {list.length>0&&<details open={main}><summary className="cursor-pointer">Comparativo de produtos ({list.length})</summary><div className="max-h-72 overflow-auto">{list.map(x=><button key={x.p.id} className="w-full flex flex-wrap justify-between gap-2 text-left py-2 border-b border-[var(--nx-line)]" onClick={()=>pick(x.p.id)}><span>{x.p.name}</span><span>{brl(x.lo)} a {brl(x.hi)} · {percent(x.gap)} · {x.rows.length} fontes</span></button>)}</div>
